@@ -111,6 +111,13 @@ impl PanelSlots {
                 face,
             ),
         }
+        let pixel = painter.pixels_per_point().recip();
+        let seam = painter.round_to_pixel_center(header.bottom());
+        painter.rect_filled(
+            self.band(seam - pixel * 0.5, seam + pixel * 0.5),
+            0,
+            face.lerp_to_gamma(Color32::BLACK, 0.55),
+        );
         let mut label = Self::title_layout(title);
         label.wrap.max_width = (header.width() - Self::title_insets(header_actions)).max(0.0);
         label.wrap.max_rows = 1;
@@ -119,11 +126,6 @@ impl PanelSlots {
             header.left_center() + egui::vec2(Self::INSET, -label.size().y / 2.0),
             label,
             theme::TEXT,
-        );
-        painter.hline(
-            header.x_range(),
-            header.bottom(),
-            theme::panel_divider(face),
         );
     }
 

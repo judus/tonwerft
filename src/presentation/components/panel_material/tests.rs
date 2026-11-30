@@ -82,8 +82,8 @@ fn plate_shading_is_confined_to_the_top_and_bottom_edges() -> anyhow::Result<()>
     let pixels_per_point = output.pixels_per_point;
     let top_band = (inside_top.pos.y - top.pos.y) * pixels_per_point;
     let bottom_band = (bottom.pos.y - inside_bottom.pos.y) * pixels_per_point;
-    assert!((top_band - 3.0).abs() < 0.01);
-    assert!((bottom_band - 3.0).abs() < 0.01);
+    assert!((top_band - 2.0).abs() < 0.01);
+    assert!((bottom_band - 2.0).abs() < 0.01);
     assert!(top.color.r() > face.r());
     assert!(bottom.color.r() < face.r());
     assert_eq!(inside_top.color, face);

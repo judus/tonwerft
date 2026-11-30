@@ -120,7 +120,7 @@ impl Faceplate {
         let instrument_theme = device.tinted(diagram.appearance.color);
         for section in &self.sections {
             let section_bounds = section.bounds.translate(offset);
-            panel_material::paint(
+            panel_material::paint_header(
                 painter,
                 Rect::from_min_size(
                     section_bounds.min,

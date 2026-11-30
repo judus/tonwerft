@@ -7,7 +7,7 @@ use eframe::egui::{
 
 const TILE_SIZE: usize = 128;
 const TILE_POINTS: f32 = 96.0;
-const EDGE_SHADE_PIXELS: f32 = 3.0;
+const EDGE_SHADE_PIXELS: f32 = 2.0;
 
 #[derive(Clone)]
 struct Grain(TextureHandle);
@@ -44,6 +44,20 @@ fn grain_texture(ctx: &egui::Context) -> TextureId {
 }
 
 pub(in crate::presentation) fn paint(painter: &Painter, bounds: Rect, color: Color32) {
+    paint_surface(painter, bounds, color, SideEdges::Beveled);
+}
+
+pub(in crate::presentation) fn paint_header(painter: &Painter, bounds: Rect, color: Color32) {
+    paint_surface(painter, bounds, color, SideEdges::Flat);
+}
+
+#[derive(Clone, Copy)]
+enum SideEdges {
+    Beveled,
+    Flat,
+}
+
+fn paint_surface(painter: &Painter, bounds: Rect, color: Color32, sides: SideEdges) {
     if !bounds.is_positive() || !bounds.intersects(painter.clip_rect()) {
         return;
     }
@@ -80,12 +94,22 @@ pub(in crate::presentation) fn paint(painter: &Painter, bounds: Rect, color: Col
 
     let edge = bounds.shrink(pixel * 0.5);
     if edge.is_positive() {
+        let (highlight, shadow) = match sides {
+            SideEdges::Beveled => (
+                vec![edge.left_bottom(), edge.left_top(), edge.right_top()],
+                vec![edge.left_bottom(), edge.right_bottom(), edge.right_top()],
+            ),
+            SideEdges::Flat => (
+                vec![edge.left_top(), edge.right_top()],
+                vec![edge.left_bottom(), edge.right_bottom()],
+            ),
+        };
         painter.add(Shape::line(
-            vec![edge.left_bottom(), edge.left_top(), edge.right_top()],
-            Stroke::new(pixel, color.lerp_to_gamma(Color32::WHITE, 0.085)),
+            highlight,
+            Stroke::new(pixel, color.lerp_to_gamma(Color32::WHITE, 0.065)),
         ));
         painter.add(Shape::line(
-            vec![edge.left_bottom(), edge.right_bottom(), edge.right_top()],
+            shadow,
             Stroke::new(pixel, color.lerp_to_gamma(Color32::BLACK, 0.30)),
         ));
     }

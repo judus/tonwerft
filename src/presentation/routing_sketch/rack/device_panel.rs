@@ -73,7 +73,8 @@ pub(super) fn show(
     let painter = ui.painter();
     let mut lip_bounds = bounds.shrink2(egui::vec2(f32::from(RAIL_WIDTH), 0.0));
     lip_bounds.set_top(bounds.bottom() - f32::from(FOOTER_HEIGHT));
-    let lip = paint_bar(painter, lip_bounds, bar_color, tray_color);
+    let lip = paint_bar_gaps(painter, lip_bounds, tray_color);
+    panel_material::paint(painter, lip, bar_color);
     if collapsed {
         painter.hline(lip.x_range(), lip.top(), theme::panel_divider(bar_color));
     }
@@ -88,7 +89,7 @@ pub(super) fn show(
     frame.inner
 }
 
-fn paint_bar(painter: &egui::Painter, bounds: Rect, color: Color32, tray_color: Color32) -> Rect {
+fn paint_bar_gaps(painter: &egui::Painter, bounds: Rect, tray_color: Color32) -> Rect {
     let face = bounds.shrink2(egui::vec2(FACEPLATE_INSET, 0.0));
     for side in [
         egui::Rangef::new(bounds.left(), face.left()),
@@ -96,7 +97,6 @@ fn paint_bar(painter: &egui::Painter, bounds: Rect, color: Color32, tray_color: 
     ] {
         painter.rect_filled(Rect::from_x_y_ranges(side, bounds.y_range()), 0, tray_color);
     }
-    panel_material::paint(painter, face, color);
     face
 }
 
@@ -112,7 +112,8 @@ fn header(
         egui::vec2(ui.available_width(), HEADER_HEIGHT),
         Sense::hover(),
     );
-    let bar_face = paint_bar(&painter, bar.rect, bar_color, tray_color);
+    let bar_face = paint_bar_gaps(&painter, bar.rect, tray_color);
+    panel_material::paint_header(&painter, bar_face, bar_color);
     let mut controls = ui.new_child(
         egui::UiBuilder::new()
             .id_salt("instrument-header")
