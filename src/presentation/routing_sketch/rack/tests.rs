@@ -14,7 +14,7 @@ fn render(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 Pos2::ZERO,
-                egui::vec2(700.0, 800.0),
+                egui::vec2(700.0, 6800.0),
             )),
             events,
             ..Default::default()

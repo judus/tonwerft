@@ -3,7 +3,7 @@
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
 use crate::presentation::{
-    components::{ControlDensity, ControlSurface, PanelSlots},
+    components::{ControlDensity, ControlSurface, PanelBody, PanelSlots, panel_material},
     theme::{self, DeviceTheme, Finish},
 };
 
@@ -120,12 +120,12 @@ impl Faceplate {
         let instrument_theme = device.tinted(diagram.appearance.color);
         for section in &self.sections {
             let section_bounds = section.bounds.translate(offset);
-            painter.rect_filled(
+            panel_material::paint(
+                painter,
                 Rect::from_min_size(
                     section_bounds.min,
                     egui::vec2(section_bounds.width(), SECTION_HEADER),
                 ),
-                0,
                 instrument_theme.plate[0].lerp_to_gamma(device.accent, 0.12),
             );
             painter.text(
@@ -148,6 +148,7 @@ impl Faceplate {
                     &module_theme,
                     diagram.node(control.module).label(),
                     DRAG_HANDLE_SPACE,
+                    PanelBody::SplitAtKnobs,
                 );
                 if editing {
                     let heading = slots.header();
@@ -355,6 +356,31 @@ mod tests {
             )
     }
 
+    fn check_display_slot(frame: &egui::FullOutput, slot: Rect) {
+        use crate::presentation::theme;
+
+        assert!(
+            frame.shapes.iter().any(|clipped| matches!(
+                &clipped.shape,
+                Shape::Rect(bezel) if bezel.fill == theme::KNOB_BASE
+                    && (bezel.rect.min - slot.min).length() < 0.01
+                    && (bezel.rect.max - slot.max).length() < 0.01
+            )),
+            "The LFO display must fill its entire slot"
+        );
+        assert!(
+            frame.shapes.iter().any(|clipped| matches!(
+                &clipped.shape,
+                Shape::Rect(border) if border.stroke.color == theme::DISPLAY_BORDER
+                    && border.stroke.width > 0.0
+                    && border.corner_radius == egui::CornerRadius::same(theme::DISPLAY_RADIUS)
+                    && border.rect.x_range() == slot.x_range()
+                    && slot.contains_rect(border.rect)
+            )),
+            "The rounded gray frame must meet both module edges"
+        );
+    }
+
     #[test]
     fn syncussion_knobs_and_sweep_buttons_paint_in_their_fixed_slots() -> anyhow::Result<()> {
         use anyhow::Context as _;
@@ -416,16 +442,7 @@ mod tests {
             );
 
             if title == "Pitch LFO 1" {
-                let slot = super::PanelSlots::new(module.bounds).upper();
-                assert!(
-                    frame.shapes.iter().any(|clipped| matches!(
-                        &clipped.shape,
-                        Shape::Rect(bezel) if bezel.fill == crate::presentation::theme::KNOB_BASE
-                            && (bezel.rect.min - slot.min).length() < 0.01
-                            && (bezel.rect.max - slot.max).length() < 0.01
-                    )),
-                    "The LFO display must fill its entire slot"
-                );
+                check_display_slot(&frame, super::PanelSlots::new(module.bounds).upper());
             }
         }
 

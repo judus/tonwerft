@@ -6,7 +6,7 @@ use std::{collections::HashMap, time::Duration};
 use super::super::rack_panel::{self, GAP};
 use super::{Performance, Session};
 use crate::presentation::{
-    components::{PanelSlots, control_button, readout},
+    components::{PanelBody, PanelSlots, control_button, readout},
     theme::{self, DeviceTheme},
 };
 
@@ -139,7 +139,7 @@ fn strip(
     theme: &DeviceTheme,
     id: impl egui::AsIdSalt + Copy,
 ) -> egui::Ui {
-    slots.paint(ui.painter(), theme, title, 0.0);
+    slots.paint(ui.painter(), theme, title, 0.0, PanelBody::Continuous);
     ui.interact(
         slots.header(),
         ui.scope_id().with(("mixer-title", id)),

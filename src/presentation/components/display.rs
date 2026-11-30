@@ -42,16 +42,13 @@ impl<'a> Display<'a> {
     pub(super) fn new(
         painter: &'a egui::Painter,
         rect: Rect,
+        bezel: egui::Vec2,
         scale: f32,
         caption_size: f32,
         device: &'a DeviceTheme,
         title: &str,
     ) -> Self {
-        painter.rect_filled(
-            rect.expand(BEZEL_WIDTH * scale),
-            theme::DISPLAY_RADIUS,
-            theme::KNOB_BASE,
-        );
+        painter.rect_filled(rect.expand2(bezel), theme::DISPLAY_RADIUS, theme::KNOB_BASE);
         painter.rect_filled(rect, theme::DISPLAY_RADIUS, device.screen);
         for step in 1_u16..8 {
             let x = egui::lerp(rect.x_range(), f32::from(step) / 8.0);

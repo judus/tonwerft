@@ -155,17 +155,21 @@ impl ControlSurface<'_> {
     }
 
     pub(in crate::presentation) fn display(&self, title: &str) -> Display<'_> {
-        let plot = match self.density {
-            ControlDensity::Standard => {
-                self.area(18.0, 111.0, self.rect.width() / self.scale - 36.0, 136.0)
+        let bezel_width = BEZEL_WIDTH * self.scale;
+        let (screen, bezel) = match self.density {
+            ControlDensity::Standard => (
+                self.area(18.0, 111.0, self.rect.width() / self.scale - 36.0, 136.0),
+                egui::Vec2::splat(bezel_width),
+            ),
+            ControlDensity::Compact => {
+                let bezel = egui::vec2(0.0, bezel_width);
+                (PanelSlots::new(self.rect).upper().shrink2(bezel), bezel)
             }
-            ControlDensity::Compact => PanelSlots::new(self.rect)
-                .upper()
-                .shrink(BEZEL_WIDTH * self.scale),
         };
         Display::new(
             self.painter,
-            plot,
+            screen,
+            bezel,
             self.scale,
             self.font_size(9.0, 8.0),
             self.device,

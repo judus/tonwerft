@@ -5,7 +5,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 use super::super::rack_panel::{self, FACEPLATE_INSET};
 use super::{Device, reorder::DeviceDrag};
 use crate::presentation::{
-    components::button,
+    components::{button, panel_material},
     theme::{self, Finish},
 };
 
@@ -96,7 +96,7 @@ fn paint_bar(painter: &egui::Painter, bounds: Rect, color: Color32, tray_color: 
     ] {
         painter.rect_filled(Rect::from_x_y_ranges(side, bounds.y_range()), 0, tray_color);
     }
-    painter.rect_filled(face, 0, color);
+    panel_material::paint(painter, face, color);
     face
 }
 

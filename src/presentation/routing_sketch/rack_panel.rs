@@ -2,7 +2,10 @@
 
 use eframe::egui::{self, Color32, FontId, Rect, Vec2};
 
-use crate::presentation::theme::{self, DeviceTheme, Finish};
+use crate::presentation::{
+    components::panel_material,
+    theme::{self, DeviceTheme, Finish},
+};
 
 pub(super) use crate::presentation::components::panel_face as face;
 
@@ -26,11 +29,15 @@ pub(super) fn paint(
     device: &DeviceTheme,
     title: &str,
 ) -> Rect {
-    painter.rect_filled(bounds, 0, face(device));
     let header = Rect::from_min_size(bounds.min, egui::vec2(bounds.width(), HEADER));
-    painter.rect_filled(
+    panel_material::paint(
+        painter,
+        Rect::from_min_max(header.left_bottom(), bounds.max),
+        face(device),
+    );
+    panel_material::paint(
+        painter,
         header,
-        0,
         device.plate[0].lerp_to_gamma(device.accent, 0.12),
     );
     let mut label = egui::text::LayoutJob::simple_singleline(

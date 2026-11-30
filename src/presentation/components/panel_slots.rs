@@ -2,7 +2,14 @@
 
 use eframe::egui::{self, Color32, FontId, Painter, Rect};
 
+use super::panel_material;
 use crate::presentation::theme::{self, DeviceTheme};
+
+#[derive(Clone, Copy)]
+pub(in crate::presentation) enum PanelBody {
+    SplitAtKnobs,
+    Continuous,
+}
 
 #[derive(Clone, Copy)]
 pub(in crate::presentation) struct PanelSlots {
@@ -84,10 +91,26 @@ impl PanelSlots {
         device: &DeviceTheme,
         title: &str,
         header_actions: f32,
+        body: PanelBody,
     ) {
         let face = panel_face(device);
-        painter.rect_filled(self.bounds, 0, face);
         let header = self.header();
+        panel_material::paint(painter, header, face.lerp_to_gamma(Color32::WHITE, 0.025));
+        match body {
+            PanelBody::SplitAtKnobs => {
+                let primary = self.primary();
+                let cover = face.lerp_to_gamma(Color32::BLACK, 0.075);
+                panel_material::paint(painter, self.top_controls(), cover);
+                panel_material::paint(painter, self.upper(), cover);
+                panel_material::paint(painter, primary, face);
+                panel_material::paint(painter, self.bottom_controls(), cover);
+            }
+            PanelBody::Continuous => panel_material::paint(
+                painter,
+                self.band(header.bottom(), self.bounds.bottom()),
+                face,
+            ),
+        }
         let mut label = Self::title_layout(title);
         label.wrap.max_width = (header.width() - Self::title_insets(header_actions)).max(0.0);
         label.wrap.max_rows = 1;

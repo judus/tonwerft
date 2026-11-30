@@ -6,6 +6,7 @@ mod device_shell;
 mod display;
 mod knob;
 mod module_card;
+pub(super) mod panel_material;
 mod panel_slots;
 
 pub(super) use button::{button, control_button};
@@ -14,4 +15,4 @@ use display::Display;
 pub(super) use display::readout;
 pub(super) use knob::Knob;
 pub(super) use module_card::ModuleCard;
-pub(super) use panel_slots::{PanelSlots, panel_face};
+pub(super) use panel_slots::{PanelBody, PanelSlots, panel_face};
