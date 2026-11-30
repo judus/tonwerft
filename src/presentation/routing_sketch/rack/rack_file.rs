@@ -1,0 +1,515 @@
+use std::{
+    collections::{HashMap, HashSet, hash_map::Entry},
+    path::{Path, PathBuf},
+};
+
+use crate::{
+    application::midi::Routing,
+    playback::rack::mix::{ChannelMix, validate_level},
+};
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+
+use super::{
+    super::{
+        document,
+        instrument_file::{self, InstrumentFile},
+    },
+    session::{Instrument, Session, control_index},
+};
+
+const FORMAT: &str = "madsynth.rack";
+const VERSION: u32 = 2;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RackFile {
+    format: String,
+    version: u32,
+    instruments: Vec<InstrumentRecord>,
+    devices: Vec<DeviceRecord>,
+    master_level: f64,
+    #[serde(default, skip_serializing_if = "Routing::is_empty")]
+    midi: Routing,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
+enum InstrumentRecord {
+    Linked {
+        path: PathBuf,
+    },
+    Embedded {
+        name: String,
+        instrument: InstrumentFile,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeviceRecord {
+    instrument: usize,
+    powered: bool,
+    mix: ChannelMix,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    routes: Option<[Option<usize>; 2]>,
+}
+
+impl RackFile {
+    fn capture(session: &Session, directory: &Path) -> Result<Self> {
+        let mut instruments = Vec::new();
+        let mut indexes = HashMap::new();
+        let slots: HashMap<_, _> = session
+            .devices
+            .iter()
+            .enumerate()
+            .map(|(index, device)| (device.id, index))
+            .collect();
+        let mut devices = Vec::with_capacity(session.devices.len());
+        for device in &session.devices {
+            device
+                .mix
+                .validate()
+                .map_err(anyhow::Error::msg)
+                .context("Invalid rack channel mix")?;
+            let index = match indexes.entry(device.instrument) {
+                Entry::Occupied(entry) => *entry.get(),
+                Entry::Vacant(entry) => {
+                    let index = instruments.len();
+                    let instrument = &session.instruments[device.instrument];
+                    instruments.push(InstrumentRecord::capture(instrument, directory)?);
+                    *entry.insert(index)
+                }
+            };
+            let mut routes = [None; 2];
+            for (record, target) in routes.iter_mut().zip(device.routes) {
+                if let Some(target) = target {
+                    *record = Some(
+                        *slots
+                            .get(&target)
+                            .context("Sequencer route points to a missing rack device")?,
+                    );
+                }
+            }
+            devices.push(DeviceRecord {
+                instrument: index,
+                powered: device.powered,
+                mix: device.mix,
+                routes: routes.iter().any(Option::is_some).then_some(routes),
+            });
+        }
+        session
+            .midi
+            .validate(|target| session.control_position(target).is_some())?;
+        validate_level(session.master_level)
+            .map_err(anyhow::Error::msg)
+            .context("Invalid master level")?;
+        let midi = session.midi.remap(|id| slots.get(&id).copied())?;
+        Ok(Self {
+            format: FORMAT.into(),
+            version: VERSION,
+            instruments,
+            devices,
+            master_level: session.master_level,
+            midi,
+        })
+    }
+
+    fn restore(self, session: &mut Session, directory: &Path) -> Result<()> {
+        ensure!(self.format == FORMAT, "Invalid MadSynth rack format");
+        ensure!(
+            self.version == VERSION,
+            "Unsupported rack version {} (expected {VERSION})",
+            self.version
+        );
+        validate_level(self.master_level)
+            .map_err(anyhow::Error::msg)
+            .context("Invalid master level")?;
+        let mut referenced = HashSet::new();
+        for (index, device) in self.devices.iter().enumerate() {
+            ensure!(
+                device.instrument < self.instruments.len(),
+                "Rack slot {} references a missing instrument",
+                index + 1
+            );
+            device
+                .mix
+                .validate()
+                .map_err(anyhow::Error::msg)
+                .with_context(|| format!("Rack slot {} has an invalid channel mix", index + 1))?;
+            for target in device.routes.unwrap_or_default().into_iter().flatten() {
+                ensure!(
+                    target < self.devices.len() && target != index,
+                    "Rack slot {} has an invalid sequencer destination",
+                    index + 1
+                );
+            }
+            referenced.insert(device.instrument);
+        }
+        ensure!(
+            referenced.len() == self.instruments.len(),
+            "Rack contains an unused instrument definition"
+        );
+        let mut paths = HashSet::new();
+        let mut instruments = Vec::with_capacity(self.instruments.len());
+        for record in self.instruments {
+            let instrument = record.restore(directory)?;
+            if let Some(path) = &instrument.path {
+                ensure!(
+                    paths.insert(path.clone()),
+                    "Duplicate linked instrument {}",
+                    path.display()
+                );
+            }
+            instruments.push(instrument);
+        }
+        ensure!(
+            self.midi
+                .destination
+                .is_none_or(|index| index < self.devices.len()),
+            "MIDI destination points to a missing rack instrument"
+        );
+        self.midi.validate(|target| {
+            self.devices.get(target.device).is_some_and(|device| {
+                control_index(&instruments[device.instrument].diagram, target).is_some()
+            })
+        })?;
+        session.replace_rack(
+            instruments,
+            self.devices
+                .iter()
+                .map(|device| (device.instrument, device.powered)),
+        );
+        let ids: Vec<_> = session.devices.iter().map(|device| device.id).collect();
+        session.midi = self.midi.remap(|index| ids.get(index).copied())?;
+        session.master_level = self.master_level;
+        for (slot, saved) in session.devices.iter_mut().zip(self.devices) {
+            slot.mix = saved.mix;
+            slot.routes = saved
+                .routes
+                .unwrap_or_default()
+                .map(|target| target.map(|index| ids[index]));
+        }
+        Ok(())
+    }
+}
+
+impl InstrumentRecord {
+    fn capture(instrument: &Instrument, directory: &Path) -> Result<Self> {
+        if let Some(path) = &instrument.path {
+            // Verify the current source before writing a rack that depends on it.
+            instrument_file::load(path)
+                .with_context(|| format!("Could not link instrument {}", instrument.name))?;
+            let relative = path.strip_prefix(directory).unwrap_or(path);
+            Ok(Self::Linked {
+                path: relative.to_owned(),
+            })
+        } else {
+            Ok(Self::Embedded {
+                name: instrument.name.clone(),
+                instrument: InstrumentFile::capture(&instrument.diagram)
+                    .with_context(|| format!("Invalid instrument {}", instrument.name))?,
+            })
+        }
+    }
+
+    fn restore(self, directory: &Path) -> Result<Instrument> {
+        match self {
+            Self::Linked { path } => {
+                ensure!(
+                    !path.as_os_str().is_empty(),
+                    "A linked instrument path is empty"
+                );
+                let path = directory.join(path);
+                let resolved = path.canonicalize().with_context(|| {
+                    format!("Could not find linked instrument {}", path.display())
+                })?;
+                Instrument::load(resolved)
+                    .with_context(|| format!("Could not load linked instrument {}", path.display()))
+            }
+            Self::Embedded { name, instrument } => {
+                ensure!(
+                    !name.trim().is_empty(),
+                    "An embedded instrument has an empty name"
+                );
+                let diagram = instrument
+                    .into_diagram()
+                    .with_context(|| format!("Invalid embedded instrument {name}"))?;
+                Ok(Instrument {
+                    name,
+                    path: None,
+                    diagram,
+                })
+            }
+        }
+    }
+}
+
+pub(super) fn save(session: &Session, path: &Path) -> Result<()> {
+    let directory = document::directory(path).canonicalize()?;
+    if path.try_exists()? {
+        let destination = path.canonicalize()?;
+        ensure!(
+            session.devices.iter().all(|device| {
+                session.instruments[device.instrument].path.as_deref() != Some(&destination)
+            }),
+            "The rack file would replace a linked instrument"
+        );
+    }
+    document::write(path, &RackFile::capture(session, &directory)?)
+}
+
+pub(super) fn open(session: &mut Session, path: &Path) -> Result<()> {
+    let path = path
+        .canonicalize()
+        .with_context(|| format!("Could not open {}", path.display()))?;
+    let rack = document::read::<RackFile>(&path)?;
+    rack.restore(session, document::directory(&path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DeviceRecord, RackFile, Session, document, instrument_file, open, save};
+    use crate::presentation::routing_sketch::{
+        examples, model::ModuleSettings, panel_layout::PanelLayout,
+    };
+    use anyhow::{Context, Result};
+    use eframe::egui::vec2;
+
+    #[test]
+    fn rack_round_trips_order_power_and_shared_instruments_after_moving_its_folder() -> Result<()> {
+        let workspace = tempfile::tempdir()?;
+        let folder = workspace.path().join("Original");
+        std::fs::create_dir(&folder)?;
+        let path = folder.join("Set.madrack");
+        let source = folder.join("Voice.madinstrument");
+        let linked = examples::xm_voice();
+        instrument_file::save(&linked, &source)?;
+        let mut session = Session::default();
+        session.add_file(&source)?;
+        session.add_example("Custom 2-XM", examples::xm_stack());
+        session.add_file(&source)?;
+        session.devices[0].powered = false;
+        session.devices[1].powered = true;
+        session.devices[2].powered = true;
+
+        let embedded = &mut session.instruments[1].diagram;
+        let oscillator = embedded
+            .graph
+            .modules
+            .iter_mut()
+            .find_map(|module| match module {
+                ModuleSettings::Oscillator(oscillator) => Some(oscillator),
+                _ => None,
+            })
+            .context("Missing oscillator")?;
+        oscillator.transpose = 5;
+        embedded.panel = Some(PanelLayout::generate(embedded));
+        let last_id = session.devices[2].id;
+        let active = session.audition();
+        assert!(session.move_device(session.devices[0].id, 3));
+        assert_eq!(session.audition(), active);
+        assert_eq!(session.devices[1].id, last_id);
+        save(&session, &path)?;
+
+        let moved = workspace.path().join("Moved");
+        std::fs::rename(folder, &moved)?;
+        let mut restored = Session::default();
+        restored.add_example("Previous", examples::starter());
+        for _ in 0..last_id {
+            restored.add(0);
+        }
+        open(&mut restored, &moved.join("Set.madrack"))?;
+        let actual: Vec<_> = restored
+            .devices
+            .iter()
+            .map(|device| {
+                (
+                    &*restored.instruments[device.instrument].name,
+                    device.powered,
+                )
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            [("Custom 2-XM", true), ("Voice", true), ("Voice", false)]
+        );
+        assert_eq!(restored.instruments.len(), 2);
+        assert_eq!(
+            restored.devices[1].instrument,
+            restored.devices[2].instrument
+        );
+        assert_eq!(restored.selected, Some(restored.devices[0].id));
+        assert!(restored.devices[0].id > last_id);
+        assert!(!instrument_file::changed(
+            &session.instruments[1].diagram,
+            &restored.instruments[0].diagram
+        )?);
+        let mut revised = linked;
+        revised.node_views[0].position += vec2(60.0, 0.0);
+        instrument_file::save(&revised, &moved.join("Voice.madinstrument"))?;
+        open(&mut restored, &moved.join("Set.madrack"))?;
+        assert!(!instrument_file::changed(
+            &revised,
+            &restored.instruments[1].diagram
+        )?);
+        Ok(())
+    }
+
+    #[test]
+    fn reordered_rack_preserves_the_sequencer_destination_and_mixer() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("Routed.madrack");
+        let mut current = Session::default();
+        current.add_example("Keys", examples::starter());
+        current.add_example("Bass", examples::xm_voice());
+        current.add_example("Steps", examples::sequencer());
+        let destination = current.devices[1].id;
+        current.devices[2].routes[0] = Some(destination);
+        let mix = super::ChannelMix {
+            level: 0.5,
+            balance: -0.4,
+            muted: true,
+            solo: true,
+        };
+        current.devices[1].mix = mix;
+        current.master_level = 0.8;
+        assert!(current.move_device(destination, 0));
+        save(&current, &path)?;
+
+        let mut restored = Session::default();
+        open(&mut restored, &path)?;
+        assert_eq!(
+            restored.instruments[restored.devices[0].instrument].name,
+            "Bass"
+        );
+        assert_eq!(
+            restored.devices[2].routes,
+            [Some(restored.devices[0].id), None]
+        );
+        assert_eq!(restored.devices[0].mix, mix);
+        assert_eq!(restored.master_level.to_bits(), 0.8_f64.to_bits());
+        restored.remove(0);
+        assert_eq!(restored.devices[1].routes, [None, None]);
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn midi_assignments_survive_rack_reorder_reload_and_remove() -> Result<()> {
+        use crate::{
+            application::midi::{ControlChange, ControlTarget},
+            instrument::controls::Parameter,
+        };
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("Midi.madrack");
+        let mut current = Session::default();
+        current.add_example("Bass", examples::starter());
+        current.add_example("Keys", examples::xm_voice());
+        let destination = current.devices[1].id;
+        let diagram = &mut current.instruments[1].diagram;
+        let (filter, filter_name) = diagram
+            .nodes()
+            .enumerate()
+            .find_map(|(index, node)| {
+                matches!(node.settings, ModuleSettings::Filter(_))
+                    .then(|| (index, node.title.to_owned()))
+            })
+            .context("Missing mapped filter")?;
+        diagram.appearance.label = Some("Stage keys".into());
+        diagram.node_views[filter].appearance.label = Some("Brightness".into());
+        current.midi.destination = Some(destination);
+        current.midi.bind(
+            21,
+            ControlTarget {
+                device: destination,
+                module: filter_name,
+                parameter: Parameter::Cutoff,
+            },
+        );
+        assert!(current.move_device(destination, 0));
+        save(&current, &path)?;
+
+        let mut opened = Session::default();
+        opened.add_example("Old", examples::starter());
+        open(&mut opened, &path)?;
+        let new_id = opened.devices[0].id;
+        assert_eq!(opened.midi.destination, Some(new_id));
+        assert_eq!(opened.midi.bindings[0].target.device, new_id);
+        let (instrument, module) = opened
+            .control_position(&opened.midi.bindings[0].target)
+            .context("Binding lost its module")?;
+        assert_eq!(opened.instruments[instrument].label(), "Stage keys");
+        assert_eq!(
+            opened.instruments[instrument].diagram.node(module).label(),
+            "Brightness"
+        );
+        opened.apply_midi_control(ControlChange {
+            number: 21,
+            value: 32,
+            presses: 0,
+        });
+        let ModuleSettings::Filter(filter) =
+            opened.instruments[instrument].diagram.graph.modules[module]
+        else {
+            anyhow::bail!("Changed a different module");
+        };
+        assert_eq!(filter.cutoff.to_bits(), (32.0_f32 / 127.0).to_bits());
+        opened.remove(0);
+        assert!(opened.midi.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn missing_links_and_bad_slot_indexes_leave_the_live_rack_and_previous_save_intact()
+    -> Result<()> {
+        let workspace = tempfile::tempdir()?;
+        let path = workspace.path().join("Set.madrack");
+        let link = workspace.path().join("Voice.madinstrument");
+        instrument_file::save(&examples::xm_voice(), &link)?;
+        let mut saved = Session::default();
+        saved.add_file(&link)?;
+        save(&saved, &path)?;
+        let original = std::fs::read(&path)?;
+        let broken = workspace.path().join("Broken.madrack");
+        let mut record: RackFile = document::read(&path)?;
+        record.devices.push(DeviceRecord {
+            instrument: 1,
+            powered: true,
+            mix: super::ChannelMix::default(),
+            routes: None,
+        });
+        document::write(&broken, &record)?;
+
+        let mut live = Session::default();
+        live.add_example("Current", examples::starter());
+        let selection = live.selected;
+        assert!(open(&mut live, &broken).is_err());
+        std::fs::remove_file(&link)?;
+        let error = open(&mut live, &path)
+            .err()
+            .context("Missing link was accepted")?;
+        assert!(error.to_string().contains("Voice.madinstrument"));
+        assert_eq!(live.selected, selection);
+        assert_eq!(live.devices.len(), 1);
+        assert_eq!(live.instruments[0].name, "Current");
+
+        assert!(save(&saved, &path).is_err());
+        assert_eq!(std::fs::read(&path)?, original);
+        Ok(())
+    }
+
+    #[test]
+    fn an_empty_saved_rack_clears_the_current_devices() -> Result<()> {
+        let workspace = tempfile::tempdir()?;
+        let path = workspace.path().join("Empty.madrack");
+        let mut session = Session::default();
+        save(&session, &path)?;
+        session.add_example("2-XM", examples::xm_stack());
+        open(&mut session, &path)?;
+        assert!(session.devices.is_empty());
+        assert!(session.instruments.is_empty());
+        assert!(session.selected.is_none());
+        Ok(())
+    }
+}

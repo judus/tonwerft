@@ -1,0 +1,516 @@
+{
+  "format": "madsynth.instrument",
+  "version": 15,
+  "voices": 8,
+  "keyboard": {
+    "mode": "stack",
+    "split_at": 60,
+    "unison": false,
+    "spread": false,
+    "detune": 12,
+    "priority": "latest"
+  },
+  "modules": [
+    {
+      "title": "Keyboard",
+      "position": [
+        0.0,
+        320.0
+      ],
+      "preview": {
+        "type": "keyboard"
+      }
+    },
+    {
+      "title": "Note to pitch",
+      "position": [
+        440.0,
+        190.0
+      ],
+      "preview": {
+        "type": "note_to_pitch",
+        "settings": {
+          "glide_ms": 0.0,
+          "cents": 0.0
+        }
+      }
+    },
+    {
+      "title": "Oscillator",
+      "position": [
+        760.0,
+        20.0
+      ],
+      "preview": {
+        "type": "oscillator",
+        "settings": {
+          "shape": "saw",
+          "pitch": 0.67121136,
+          "phase": 0.5,
+          "sync_enabled": true,
+          "detune": 0.0,
+          "transpose": 0,
+          "pulse_width": 0.5,
+          "pulse_mix": 0.5,
+          "level": 0.8
+        }
+      }
+    },
+    {
+      "title": "LFO",
+      "position": [
+        1368.0,
+        -60.0
+      ],
+      "preview": {
+        "type": "lfo",
+        "settings": {
+          "shape": "sine",
+          "rate": 0.46275643,
+          "phase": 0.0,
+          "depth": 1.0
+        }
+      }
+    },
+    {
+      "title": "Filter",
+      "position": [
+        1810.0,
+        360.0
+      ],
+      "preview": {
+        "type": "filter",
+        "settings": {
+          "cutoff": 0.5927171,
+          "resonance": 0.0,
+          "response": "low_high",
+          "low_high": 0.0
+        }
+      }
+    },
+    {
+      "title": "Level / pan",
+      "position": [
+        2130.0,
+        425.0
+      ],
+      "preview": {
+        "type": "level_pan",
+        "settings": {
+          "level": 1.0,
+          "pan": 0.5
+        }
+      }
+    },
+    {
+      "title": "Master output",
+      "position": [
+        2810.0,
+        700.0
+      ],
+      "preview": {
+        "type": "master"
+      }
+    },
+    {
+      "title": "Envelope",
+      "position": [
+        410.0,
+        605.0
+      ],
+      "preview": {
+        "type": "envelope",
+        "settings": {
+          "attack": 0.2703455,
+          "decay": 0.6220731,
+          "sustain": 0.75,
+          "release": 0.636017,
+          "curve": "linear",
+          "fast": false
+        }
+      }
+    },
+    {
+      "title": "Step sequencer",
+      "position": [
+        0.0,
+        0.0
+      ],
+      "preview": {
+        "type": "sequencer",
+        "settings": {
+          "bpm": 120,
+          "bass": [
+            {
+              "note": 36,
+              "enabled": true
+            },
+            {
+              "note": 36,
+              "enabled": false
+            },
+            {
+              "note": 36,
+              "enabled": true
+            },
+            {
+              "note": 39,
+              "enabled": true
+            },
+            {
+              "note": 36,
+              "enabled": false
+            },
+            {
+              "note": 36,
+              "enabled": true
+            },
+            {
+              "note": 43,
+              "enabled": true
+            },
+            {
+              "note": 36,
+              "enabled": false
+            },
+            {
+              "note": 36,
+              "enabled": true
+            },
+            {
+              "note": 36,
+              "enabled": false
+            },
+            {
+              "note": 36,
+              "enabled": true
+            },
+            {
+              "note": 46,
+              "enabled": true
+            },
+            {
+              "note": 36,
+              "enabled": false
+            },
+            {
+              "note": 43,
+              "enabled": true
+            },
+            {
+              "note": 39,
+              "enabled": true
+            },
+            {
+              "note": 36,
+              "enabled": false
+            }
+          ],
+          "kick": [
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ]
+        }
+      }
+    },
+    {
+      "title": "Pitch sweep",
+      "position": [
+        430.0,
+        1160.0
+      ],
+      "preview": {
+        "type": "pitch_sweep",
+        "settings": {
+          "start_hz": 120.0,
+          "end_hz": 45.0,
+          "time_ms": 40.0
+        }
+      }
+    },
+    {
+      "title": "Kick oscillator",
+      "position": [
+        760.0,
+        1100.0
+      ],
+      "preview": {
+        "type": "oscillator",
+        "settings": {
+          "shape": "sine",
+          "pitch": 0.67121136,
+          "phase": 0.5,
+          "sync_enabled": true,
+          "detune": 0.0,
+          "transpose": 0,
+          "pulse_width": 0.5,
+          "pulse_mix": 0.5,
+          "level": 0.8
+        }
+      }
+    },
+    {
+      "title": "Kick envelope",
+      "position": [
+        1400.0,
+        1100.0
+      ],
+      "preview": {
+        "type": "envelope",
+        "settings": {
+          "attack": 0.0,
+          "decay": 0.56689024,
+          "sustain": 0.0,
+          "release": 0.38907564,
+          "curve": "linear",
+          "fast": false
+        }
+      }
+    },
+    {
+      "title": "Kick level",
+      "position": [
+        2110.0,
+        1280.0
+      ],
+      "preview": {
+        "type": "level_pan",
+        "settings": {
+          "level": 1.0,
+          "pan": 0.5
+        }
+      }
+    },
+    {
+      "title": "Stereo mixer",
+      "position": [
+        2450.0,
+        700.0
+      ],
+      "preview": {
+        "type": "mixer"
+      }
+    }
+  ],
+  "cables": [
+    {
+      "source": {
+        "node": 8,
+        "port": 0
+      },
+      "target": {
+        "node": 1,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 1,
+        "port": 0
+      },
+      "target": {
+        "node": 2,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 2,
+        "port": 0
+      },
+      "target": {
+        "node": 4,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 4,
+        "port": 0
+      },
+      "target": {
+        "node": 5,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 13,
+        "port": 0
+      },
+      "target": {
+        "node": 6,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 8,
+        "port": 1
+      },
+      "target": {
+        "node": 7,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 7,
+        "port": 0
+      },
+      "target": {
+        "node": 5,
+        "port": 1
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 0,
+        "port": 2
+      },
+      "target": {
+        "node": 2,
+        "port": 2
+      },
+      "amount": 2.0,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 0,
+        "port": 3
+      },
+      "target": {
+        "node": 4,
+        "port": 1
+      },
+      "amount": 2.0,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 3,
+        "port": 0
+      },
+      "target": {
+        "node": 4,
+        "port": 1
+      },
+      "amount": 1.0,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 8,
+        "port": 2
+      },
+      "target": {
+        "node": 9,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 8,
+        "port": 2
+      },
+      "target": {
+        "node": 11,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 9,
+        "port": 0
+      },
+      "target": {
+        "node": 10,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 10,
+        "port": 0
+      },
+      "target": {
+        "node": 12,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 11,
+        "port": 0
+      },
+      "target": {
+        "node": 12,
+        "port": 1
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 5,
+        "port": 0
+      },
+      "target": {
+        "node": 13,
+        "port": 0
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    },
+    {
+      "source": {
+        "node": 12,
+        "port": 0
+      },
+      "target": {
+        "node": 13,
+        "port": 1
+      },
+      "amount": null,
+      "description": "Select the cable to see its source and destination."
+    }
+  ],
+  "panel": null
+}
