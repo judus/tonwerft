@@ -10,7 +10,7 @@ use crate::presentation::{
 };
 
 pub(super) use crate::presentation::components::panel_face as face;
-pub(super) use frame::RackFrame;
+pub(super) use frame::{RackFrame, paint_title};
 
 const GAP_POINTS: i8 = 5;
 pub(super) const GAP: f32 = GAP_POINTS as f32;

@@ -53,14 +53,14 @@ impl Performance {
         &mut self,
         ui: &mut egui::Ui,
         graph: &mut InstrumentGraph,
-        deck: Option<Finish>,
+        finish: Finish,
         held: &[u8],
     ) -> KeysView {
         let stacked =
             matches!(self.prepared(graph), Prepared::Keyboard(program) if program.has_two_layers());
         performance_panel::show(
             ui,
-            deck,
+            finish,
             &mut graph.voices,
             &mut self.wheels,
             &mut graph.keyboard,
@@ -90,7 +90,7 @@ impl Performance {
             ui.label(RichText::new(error).small().color(theme::MUTED));
         }
         ui.add_enabled_ui(playable, |ui| {
-            performance_panel::wheel_controls(ui, &mut self.wheels, false);
+            performance_panel::wheel_controls(ui, &mut self.wheels);
         });
     }
 

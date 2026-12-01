@@ -1,5 +1,5 @@
 //! Canvas geometry and editor interaction state for an instrument graph.
-use super::panel_layout::PanelLayout;
+use super::{canvas_geometry::snap_node, panel_layout::PanelLayout};
 pub(super) use crate::instrument::{Connection, Endpoint, ModuleKind, ModuleSettings, Signal};
 use crate::{
     instrument::{InstrumentGraph, Port, document::Appearance},
@@ -14,17 +14,6 @@ impl Signal {
             Self::Sync => theme::SYNC,
             Self::Control | Self::Hertz => theme::ACCENT,
             Self::Audio | Self::Stereo => theme::AUDIO,
-        }
-    }
-    pub(super) const fn label(self) -> &'static str {
-        match self {
-            Self::Note => "Note value",
-            Self::Gate => "Gate",
-            Self::Sync => "Sync",
-            Self::Control => "Control",
-            Self::Hertz => "Frequency",
-            Self::Audio => "Audio",
-            Self::Stereo => "Stereo audio",
         }
     }
 }
@@ -63,6 +52,7 @@ impl ModuleKind {
 
     const fn port_top(self) -> f32 {
         match self {
+            Self::Keyboard => 140.0,
             Self::Filter => 248.0,
             Self::RoutingSwitch => 133.0,
             Self::PitchSweep | Self::MonoMixer | Self::LevelPan => 198.0,
@@ -83,14 +73,6 @@ impl ModuleKind {
             y += PORT_STEP;
         }
         egui::vec2(if output { self.size().x } else { 0.0 }, y)
-    }
-
-    pub(super) const fn assignment_port(self) -> Option<usize> {
-        match self {
-            Self::Envelope => Some(0),
-            Self::Lfo | Self::Oscillator => Some(1),
-            _ => None,
-        }
     }
 }
 
@@ -125,7 +107,12 @@ impl<'a> NodeView<'a> {
         Rect::from_min_size(self.position, self.size())
     }
 
-    pub(super) fn port_position(&self, output: bool, port: usize) -> Pos2 {
+    pub(super) fn faceplate_rect(&self) -> Rect {
+        let face_height = self.kind().port_top() - PORT_STEP * 0.5;
+        Rect::from_min_size(self.position, egui::vec2(self.size().x, face_height))
+    }
+
+    pub(super) fn port_edge(&self, output: bool, port: usize) -> Pos2 {
         self.position + self.kind().port_offset(output, port)
     }
 }
@@ -171,6 +158,7 @@ impl EditTarget {
 
 #[derive(Clone, Default)]
 pub(super) struct Diagram {
+    pub(super) instrument_id: Option<uuid::Uuid>,
     pub(super) appearance: Appearance,
     pub(super) graph: InstrumentGraph,
     pub(super) node_views: Vec<NodePresentation>,
@@ -180,6 +168,33 @@ pub(super) struct Diagram {
 }
 
 impl Diagram {
+    pub(super) fn patch_owner(&self) -> uuid::Uuid {
+        self.instrument_id.unwrap_or_else(|| {
+            // Older instrument documents had no identity. Keep their library stable
+            // across moves and presentation edits using the existing circuit identity.
+            let mut hash = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d_u128;
+            let mut feed = |bytes: &[u8]| {
+                for &byte in bytes {
+                    hash = (hash ^ u128::from(byte))
+                        .wrapping_mul(0x0000_0000_0100_0000_0000_0000_0000_013b);
+                }
+            };
+            for node in self.nodes() {
+                feed(node.title.as_bytes());
+                feed(&[0xff]);
+                feed(&[node.kind() as u8]);
+            }
+            feed(&[0xfe]);
+            for cable in &self.graph.cables {
+                for endpoint in [cable.source, cable.target] {
+                    feed(&(endpoint.node as u64).to_le_bytes());
+                    feed(&(endpoint.port as u64).to_le_bytes());
+                }
+            }
+            uuid::Uuid::from_u128(hash)
+        })
+    }
+
     pub(super) fn node(&self, index: usize) -> NodeView<'_> {
         let view = &self.node_views[index];
         NodeView {
@@ -249,6 +264,7 @@ impl Diagram {
         origin: SocketId,
         choice: NewPort,
         at: Pos2,
+        snap_to_grid: bool,
     ) -> Option<usize> {
         let output = !origin.output;
         let port = choice.kind.ports(output).get(choice.index)?;
@@ -257,11 +273,17 @@ impl Diagram {
         }
         // Anchor the new port near the pointer, leaving space for the cable.
         let gap = if output { -42.0 } else { 42.0 };
-        let mut position =
-            at - choice.kind.port_offset(output, choice.index) + egui::vec2(gap, 0.0);
+        let mut position = snap_node(
+            at - choice.kind.port_offset(output, choice.index) + egui::vec2(gap, 0.0),
+            snap_to_grid,
+        );
         let mut candidate = Rect::from_min_size(position, choice.kind.size());
         while let Some(overlap) = self.nodes().find(|node| node.rect().intersects(candidate)) {
-            position.y = overlap.rect().bottom() + 32.0;
+            position.y = snap_node(
+                egui::pos2(position.x, overlap.rect().bottom() + 32.0),
+                snap_to_grid,
+            )
+            .y;
             candidate = Rect::from_min_size(position, choice.kind.size());
         }
         let node = self.add_module(choice.kind, position);
@@ -394,24 +416,4 @@ impl Diagram {
             .fold(Rect::NOTHING, |bounds, node| bounds.union(node.rect()))
             .expand(36.0)
     }
-
-    pub(super) fn cable_points(&self, cable: &Connection) -> [Pos2; 4] {
-        let start = self
-            .node(cable.source.node)
-            .port_position(true, cable.source.port);
-        let end = self
-            .node(cable.target.node)
-            .port_position(false, cable.target.port);
-        cable_curve(start, end)
-    }
-}
-
-pub(super) fn cable_curve(start: Pos2, end: Pos2) -> [Pos2; 4] {
-    let reach = ((end.x - start.x).abs() * 0.5).max(65.0);
-    [
-        start,
-        start + egui::vec2(reach, 0.0),
-        end - egui::vec2(reach, 0.0),
-        end,
-    ]
 }

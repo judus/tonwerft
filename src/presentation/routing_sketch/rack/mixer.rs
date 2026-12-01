@@ -61,7 +61,7 @@ impl Panel {
                 performance
                     .entry(channel.id)
                     .or_default()
-                    .has_audio_output(&instrument.diagram.graph, channel.routes)
+                    .has_audio_output(&channel.diagram.graph, channel.routes)
                     .then(|| {
                         let name = instrument.label();
                         let width =

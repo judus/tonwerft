@@ -1,0 +1,447 @@
+{
+  "format": "madsynth.patch",
+  "instrument": "a7748f68-2bda-1da2-ef30-06ebad6a34b0",
+  "settings": {
+    "cables": [
+      {
+        "amount": null,
+        "source": {
+          "node": 0,
+          "port": 1
+        },
+        "target": {
+          "node": 3,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 0,
+          "port": 1
+        },
+        "target": {
+          "node": 4,
+          "port": 0
+        }
+      },
+      {
+        "amount": 7.0,
+        "source": {
+          "node": 1,
+          "port": 0
+        },
+        "target": {
+          "node": 3,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 1,
+          "port": 1
+        },
+        "target": {
+          "node": 2,
+          "port": 0
+        }
+      },
+      {
+        "amount": 7.0,
+        "source": {
+          "node": 2,
+          "port": 0
+        },
+        "target": {
+          "node": 3,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 3,
+          "port": 0
+        },
+        "target": {
+          "node": 5,
+          "port": 0
+        }
+      },
+      {
+        "amount": 1.25,
+        "source": {
+          "node": 4,
+          "port": 0
+        },
+        "target": {
+          "node": 5,
+          "port": 1
+        }
+      },
+      {
+        "amount": 1.5,
+        "source": {
+          "node": 3,
+          "port": 1
+        },
+        "target": {
+          "node": 5,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 4,
+          "port": 0
+        },
+        "target": {
+          "node": 6,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 5,
+          "port": 0
+        },
+        "target": {
+          "node": 6,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 0,
+          "port": 1
+        },
+        "target": {
+          "node": 9,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 0,
+          "port": 1
+        },
+        "target": {
+          "node": 10,
+          "port": 0
+        }
+      },
+      {
+        "amount": 7.0,
+        "source": {
+          "node": 7,
+          "port": 0
+        },
+        "target": {
+          "node": 9,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 7,
+          "port": 1
+        },
+        "target": {
+          "node": 8,
+          "port": 0
+        }
+      },
+      {
+        "amount": 7.0,
+        "source": {
+          "node": 8,
+          "port": 0
+        },
+        "target": {
+          "node": 9,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 9,
+          "port": 0
+        },
+        "target": {
+          "node": 11,
+          "port": 0
+        }
+      },
+      {
+        "amount": 1.25,
+        "source": {
+          "node": 10,
+          "port": 0
+        },
+        "target": {
+          "node": 11,
+          "port": 1
+        }
+      },
+      {
+        "amount": 1.5,
+        "source": {
+          "node": 9,
+          "port": 1
+        },
+        "target": {
+          "node": 11,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 10,
+          "port": 0
+        },
+        "target": {
+          "node": 12,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 11,
+          "port": 0
+        },
+        "target": {
+          "node": 12,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 6,
+          "port": 0
+        },
+        "target": {
+          "node": 13,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 12,
+          "port": 0
+        },
+        "target": {
+          "node": 13,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 13,
+          "port": 0
+        },
+        "target": {
+          "node": 14,
+          "port": 0
+        }
+      }
+    ],
+    "keyboard": {
+      "detune": 12,
+      "mode": "pads",
+      "pad_notes": [
+        36,
+        38
+      ],
+      "priority": "latest",
+      "split_at": 60,
+      "spread": false,
+      "unison": false
+    },
+    "modules": [
+      {
+        "node": "Drum pads",
+        "settings": {
+          "type": "keyboard"
+        }
+      },
+      {
+        "node": "Pitch LFO 1",
+        "settings": {
+          "settings": {
+            "depth": 0.0,
+            "phase": 0.0,
+            "rate": 0.5,
+            "shape": "triangle",
+            "shared": true,
+            "wide_rate": true
+          },
+          "type": "lfo"
+        }
+      },
+      {
+        "node": "Sample & hold 1",
+        "settings": {
+          "settings": [
+            false,
+            false,
+            false
+          ],
+          "type": "routing_switch"
+        }
+      },
+      {
+        "node": "Percussion source 1",
+        "settings": {
+          "settings": {
+            "direction": "down",
+            "fine": 0.5,
+            "mode": "single",
+            "sweep_range": 0.699999988079071,
+            "sweep_time": 0.6399999856948853,
+            "tune": 0.17000000178813934
+          },
+          "type": "percussion"
+        }
+      },
+      {
+        "node": "Decay 1",
+        "settings": {
+          "settings": {
+            "attack": 0.0,
+            "curve": "exponential",
+            "decay": 0.6943018436431885,
+            "fast": false,
+            "one_shot": true,
+            "release": 0.0,
+            "sustain": 0.0
+          },
+          "type": "envelope"
+        }
+      },
+      {
+        "node": "Width 1",
+        "settings": {
+          "settings": {
+            "cutoff": 0.5600000023841858,
+            "low_high": 0.0,
+            "resonance": 0.0,
+            "response": "low_pass24"
+          },
+          "type": "filter"
+        }
+      },
+      {
+        "node": "Output 1",
+        "settings": {
+          "settings": {
+            "level": 0.9800000190734863,
+            "pan": 0.5
+          },
+          "type": "level_pan"
+        }
+      },
+      {
+        "node": "Pitch LFO 2",
+        "settings": {
+          "settings": {
+            "depth": 0.0,
+            "phase": 0.0,
+            "rate": 0.5,
+            "shape": "triangle",
+            "shared": true,
+            "wide_rate": true
+          },
+          "type": "lfo"
+        }
+      },
+      {
+        "node": "Sample & hold 2",
+        "settings": {
+          "settings": [
+            false,
+            false,
+            false
+          ],
+          "type": "routing_switch"
+        }
+      },
+      {
+        "node": "Percussion source 2",
+        "settings": {
+          "settings": {
+            "direction": "down",
+            "fine": 0.5,
+            "mode": "fm_noise",
+            "sweep_range": 0.20000000298023224,
+            "sweep_time": 0.550000011920929,
+            "tune": 0.46000000834465027
+          },
+          "type": "percussion"
+        }
+      },
+      {
+        "node": "Decay 2",
+        "settings": {
+          "settings": {
+            "attack": 0.0,
+            "curve": "exponential",
+            "decay": 0.5759261846542358,
+            "fast": false,
+            "one_shot": true,
+            "release": 0.0,
+            "sustain": 0.0
+          },
+          "type": "envelope"
+        }
+      },
+      {
+        "node": "Width 2",
+        "settings": {
+          "settings": {
+            "cutoff": 0.6899999976158142,
+            "low_high": 0.0,
+            "resonance": 0.0,
+            "response": "low_pass24"
+          },
+          "type": "filter"
+        }
+      },
+      {
+        "node": "Output 2",
+        "settings": {
+          "settings": {
+            "level": 0.9800000190734863,
+            "pan": 0.5
+          },
+          "type": "level_pan"
+        }
+      },
+      {
+        "node": "Stereo mixer",
+        "settings": {
+          "type": "mixer"
+        }
+      },
+      {
+        "node": "Master output",
+        "settings": {
+          "type": "master"
+        }
+      }
+    ],
+    "voices": 8
+  },
+  "version": 2
+}

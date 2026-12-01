@@ -6,13 +6,7 @@ use crate::presentation::components::{ControlSurface, Knob};
 use eframe::egui;
 
 impl LfoParameters {
-    pub(super) fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        surface: &ControlSurface<'_>,
-        amount: f32,
-        assignment: Option<&str>,
-    ) -> bool {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, surface: &ControlSurface<'_>, amount: f32) {
         self.shapes(ui, surface);
         self.knobs(ui, surface, amount);
         let display = surface.display("BIPOLAR / 2 CYCLES");
@@ -27,7 +21,6 @@ impl LfoParameters {
             &format!("{:.2} s span", 2.0 / self.rate_hz()),
             "RATE INPUT · Hz",
         );
-        assignment.is_some_and(|label| surface.assignment(ui, label))
     }
 
     fn shapes(&mut self, ui: &mut egui::Ui, surface: &ControlSurface<'_>) {
@@ -39,10 +32,9 @@ impl LfoParameters {
             (4, Shape::SampleHold, "S&H"),
             (5, Shape::Noise, "NOISE"),
         ] {
-            let card = surface.area(18.0 + f32::from(column) * 50.0, 72.0, 47.0, 28.0);
             if surface.choice(
                 ui,
-                surface.choice_slot(card, column, 8),
+                surface.choice_slot(column, 8),
                 name,
                 self.shape == shape,
                 Parameter::LfoShape(shape),
@@ -50,20 +42,20 @@ impl LfoParameters {
                 self.shape = shape;
             }
         }
-        let card = surface.area(318.0, 72.0, 48.0, 28.0);
+
         if surface.choice(
             ui,
-            surface.choice_slot(card, 6, 8),
+            surface.choice_slot(6, 8),
             if self.shared { "SHARED" } else { "VOICE" },
             self.shared,
             Parameter::LfoShared,
         ) {
             self.shared = !self.shared;
         }
-        let card = surface.area(369.0, 72.0, 52.0, 28.0);
+
         if surface.choice(
             ui,
-            surface.choice_slot(card, 7, 8),
+            surface.choice_slot(7, 8),
             if self.wide_rate { "50 HZ" } else { "20 HZ" },
             self.wide_rate,
             Parameter::LfoWideRate,
@@ -112,7 +104,7 @@ impl LfoParameters {
                 default,
                 modulation,
             }
-            .show(ui, surface, surface.knob_rect(x), value);
+            .show(ui, surface, surface.knob_slot(x, 3), value);
         }
     }
 }

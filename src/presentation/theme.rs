@@ -18,12 +18,6 @@ pub(super) const MODULATION: Color32 = Color32::from_rgb(98, 183, 255);
 pub(super) const MOD_ROUTE: Color32 = Color32::from_rgb(237, 150, 215);
 
 pub(super) const CARD_RADIUS: u8 = 6;
-pub(super) const CARD_SHADOW: egui::epaint::Shadow = egui::epaint::Shadow {
-    offset: [0, 4],
-    blur: 6,
-    spread: 0,
-    color: Color32::from_black_alpha(51),
-};
 pub(super) const DISPLAY_BORDER: Color32 = EDGE;
 pub(super) const DISPLAY_RADIUS: u8 = 2;
 pub(super) const KNOB_TRACK: Color32 = Color32::from_rgb(40, 53, 63);
@@ -116,72 +110,36 @@ impl Finish {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Hardware {
-    SlottedScrews,
-    HexBolts,
-    VentSlots,
-}
-
-#[derive(Clone, Copy)]
 pub(super) struct DeviceTheme {
-    pub(super) shell: Color32,
-    pub(super) shell_edge: Color32,
     pub(super) plate: [Color32; 2],
-    pub(super) header: [Color32; 2],
-    pub(super) engraving: Color32,
     pub(super) accent: Color32,
     pub(super) screen: Color32,
     pub(super) screen_grid: Color32,
     pub(super) knob: Color32,
-    pub(super) hardware: Hardware,
 }
 
 const FLIGHT_DECK: DeviceTheme = DeviceTheme {
-    shell: Color32::from_rgb(67, 83, 96),
-    shell_edge: Color32::from_rgb(120, 140, 153),
     plate: [Color32::from_rgb(40, 52, 63), Color32::from_rgb(23, 31, 41)],
-    header: [
-        Color32::from_rgb(159, 184, 199),
-        Color32::from_rgb(98, 124, 143),
-    ],
-    engraving: Color32::from_rgb(9, 24, 33),
     accent: Color32::from_rgb(113, 222, 255),
     screen: Color32::from_rgb(5, 20, 29),
     screen_grid: Color32::from_rgb(23, 50, 62),
     knob: Color32::from_rgb(62, 83, 101),
-    hardware: Hardware::SlottedScrews,
 };
 
 const FIELD_UNIT: DeviceTheme = DeviceTheme {
-    shell: Color32::from_rgb(69, 70, 46),
-    shell_edge: Color32::from_rgb(127, 128, 84),
     plate: [Color32::from_rgb(55, 55, 36), Color32::from_rgb(31, 32, 24)],
-    header: [
-        Color32::from_rgb(115, 113, 74),
-        Color32::from_rgb(78, 78, 47),
-    ],
-    engraving: Color32::from_rgb(255, 245, 211),
     accent: Color32::from_rgb(255, 190, 87),
     screen: Color32::from_rgb(28, 18, 8),
     screen_grid: Color32::from_rgb(67, 47, 21),
     knob: Color32::from_rgb(89, 78, 48),
-    hardware: Hardware::HexBolts,
 };
 
 const LAB_TERMINAL: DeviceTheme = DeviceTheme {
-    shell: Color32::from_rgb(173, 181, 164),
-    shell_edge: Color32::from_rgb(227, 236, 217),
     plate: [Color32::from_rgb(38, 50, 47), Color32::from_rgb(19, 28, 27)],
-    header: [
-        Color32::from_rgb(230, 237, 221),
-        Color32::from_rgb(173, 191, 178),
-    ],
-    engraving: Color32::from_rgb(19, 40, 32),
     accent: Color32::from_rgb(159, 249, 170),
     screen: Color32::from_rgb(7, 23, 13),
     screen_grid: Color32::from_rgb(25, 57, 34),
     knob: Color32::from_rgb(81, 95, 89),
-    hardware: Hardware::VentSlots,
 };
 
 impl DeviceTheme {
@@ -192,10 +150,7 @@ impl DeviceTheme {
         let tint = Color32::from_rgb(red, green, blue);
         let tint_surface = |surface: Color32| surface.lerp_to_gamma(tint, 0.30);
         Self {
-            shell: tint_surface(self.shell),
-            shell_edge: tint_surface(self.shell_edge),
             plate: self.plate.map(tint_surface),
-            header: self.header.map(tint_surface),
             ..self
         }
     }

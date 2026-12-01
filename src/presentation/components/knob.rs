@@ -8,7 +8,7 @@ use crate::{
     presentation::{midi_learn, theme},
 };
 
-use super::{ControlDensity, ControlSurface, readout};
+use super::{ControlSurface, readout};
 
 const START: f32 = PI * 0.75;
 const SWEEP: f32 = PI * 1.5;
@@ -70,7 +70,7 @@ impl<Binding: Copy + Into<Option<Parameter>>> Knob<'_, Binding> {
         let drag_id = response.id.with("unsnapped-position");
         if response.dragged_by(primary) {
             let precision = ui.input(|input| if input.modifiers.shift { 0.1 } else { 1.0 });
-            let delta = response.drag_delta().y * precision / (180.0 * surface.scale);
+            let delta = response.drag_delta().y * precision / (180.0 * surface.knob_drag_scale());
             if let Some(intervals) = intervals {
                 let position = if response.drag_started_by(primary) {
                     *value
@@ -111,13 +111,9 @@ impl<Binding: Copy + Into<Option<Parameter>>> Knob<'_, Binding> {
 
     fn paint(&self, surface: &ControlSurface<'_>, rect: Rect, value: f32, hovering: bool) {
         let painter = surface.painter;
-        let scale = surface.scale;
-        let center = rect.center_top() + egui::vec2(0.0, surface.density.knob_center_y() * scale);
+        let scale = surface.scale();
+        let center = surface.knob_center(rect);
         let radius = RADIUS * scale;
-        let (indicator_width, label_offset) = match surface.density {
-            ControlDensity::Standard => (2.5, 49.0),
-            ControlDensity::Compact => (3.6, 46.0),
-        };
         let scale_radius = SCALE_RADIUS * scale;
         let scale_stroke = Stroke::new(scale, Color32::from_white_alpha(191));
         arc(painter, center, scale_radius, 0.0, 1.0, scale_stroke);
@@ -188,40 +184,21 @@ impl<Binding: Copy + Into<Option<Parameter>>> Knob<'_, Binding> {
                 radial(center, radius * 0.43, angle),
                 radial(center, radius * 0.83, angle),
             ],
-            Stroke::new(indicator_width * scale, Color32::WHITE),
+            Stroke::new(3.6 * scale, Color32::WHITE),
         );
         painter.text(
-            center + egui::vec2(0.0, label_offset * scale),
+            center + egui::vec2(0.0, 46.0 * scale),
             Align2::CENTER_CENTER,
             self.label,
             FontId::monospace(surface.font_size(10.0, 9.0)),
-            surface.knob_label_color(),
+            theme::TEXT,
         );
-        self.paint_readout(surface, rect, center);
-    }
-
-    fn paint_readout(&self, surface: &ControlSurface<'_>, rect: Rect, center: Pos2) {
-        let painter = surface.painter;
-        let scale = surface.scale;
+        let frame = Rect::from_min_size(
+            rect.min,
+            egui::vec2(rect.width(), ControlSurface::READOUT_HEIGHT * scale),
+        );
         let size = surface.font_size(12.0, 10.0);
-        match surface.density {
-            ControlDensity::Standard => {
-                painter.text(
-                    center + egui::vec2(0.0, 66.0 * scale),
-                    Align2::CENTER_CENTER,
-                    &self.readout,
-                    FontId::monospace(size),
-                    theme::TEXT,
-                );
-            }
-            ControlDensity::Compact => {
-                let frame = Rect::from_min_size(
-                    rect.min,
-                    egui::vec2(rect.width(), ControlDensity::READOUT_HEIGHT * scale),
-                );
-                readout(painter, frame, surface.device, &self.readout, size, scale);
-            }
-        }
+        readout(painter, frame, surface.device, &self.readout, size, scale);
     }
 }
 

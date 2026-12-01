@@ -119,9 +119,7 @@ Saving the patch includes the tempo, steps and sweep settings.
 
 ## What works in the sketch
 
-- Drag between compatible sockets in either direction. The oscillator's Pitch and
-  Phase and the LFO's Rate and Depth knobs have sockets that address the same
-  inputs as the card edge ports.
+- Drag between compatible jacks on the module connector plates in either direction.
 - Drop a socket drag onto empty canvas, or click a socket, to pick a compatible
   port on an existing module or create and connect a compatible new module. Each
   ordinary input takes one connection. Pink modulation inputs accept several
@@ -136,8 +134,8 @@ Saving the patch includes the tempo, steps and sweep settings.
   pan, or choose **View → Fit View** to frame the patch.
 - Edit module settings on their cards. Hover a card's header for its description,
   or right-click it to focus it.
-- Select a cable or click its assignment strip to show its route and amount in
-  the routing toolbar. Right-click the cable to select either connected module.
+- Click a cable to show its route and amount in the editor inspector. Right-click
+  the cable to select either connected module.
 - **Save Instrument** writes a local `.madinstrument` JSON file with the module
   settings, positions, connections, modulation amounts and front-panel layout.
   **Rack → Add Instrument…** validates and adds a slot for a saved instrument.

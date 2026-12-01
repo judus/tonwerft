@@ -5,6 +5,7 @@ use std::{
 
 use crate::{
     application::midi::Routing,
+    instrument::patch::Patch,
     playback::rack::mix::{ChannelMix, validate_level},
 };
 use anyhow::{Context, Result, ensure};
@@ -14,12 +15,17 @@ use super::{
     super::{
         document,
         instrument_file::{self, InstrumentFile},
+        model::Diagram,
     },
-    session::{Instrument, Session, control_index},
+    patch_file,
+    patch_library::{Library, PatchEntry, Source},
+    session::{Device, Instrument, Session, control_index},
 };
 
 const FORMAT: &str = "madsynth.rack";
-const VERSION: u32 = 2;
+const VERSION: u32 = 4;
+const RACK_WITHOUT_PATCHES: u32 = 2;
+const RACK_WITH_FILE_PATCHES: u32 = 3;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -53,11 +59,23 @@ struct DeviceRecord {
     mix: ChannelMix,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     routes: Option<[Option<usize>; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    patch: Option<PatchRecord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settings: Option<Patch>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum PatchRecord {
+    Source(Source),
+    FilePath(PathBuf),
 }
 
 impl RackFile {
     fn capture(session: &Session, directory: &Path) -> Result<Self> {
         let mut instruments = Vec::new();
+        let mut definitions = Vec::new();
         let mut indexes = HashMap::new();
         let slots: HashMap<_, _> = session
             .devices
@@ -77,7 +95,9 @@ impl RackFile {
                 Entry::Vacant(entry) => {
                     let index = instruments.len();
                     let instrument = &session.instruments[device.instrument];
-                    instruments.push(InstrumentRecord::capture(instrument, directory)?);
+                    let (record, definition) = InstrumentRecord::capture(instrument, directory)?;
+                    instruments.push(record);
+                    definitions.push(definition);
                     *entry.insert(index)
                 }
             };
@@ -91,12 +111,16 @@ impl RackFile {
                     );
                 }
             }
-            devices.push(DeviceRecord {
-                instrument: index,
-                powered: device.powered,
-                mix: device.mix,
-                routes: routes.iter().any(Option::is_some).then_some(routes),
-            });
+            let record = DeviceRecord::capture(
+                device,
+                index,
+                routes,
+                &definitions[index],
+                directory,
+                &session.patch_library,
+            )
+            .with_context(|| format!("Could not save rack slot {}", devices.len() + 1))?;
+            devices.push(record);
         }
         session
             .midi
@@ -117,11 +141,7 @@ impl RackFile {
 
     fn restore(self, session: &mut Session, directory: &Path) -> Result<()> {
         ensure!(self.format == FORMAT, "Invalid MadSynth rack format");
-        ensure!(
-            self.version == VERSION,
-            "Unsupported rack version {} (expected {VERSION})",
-            self.version
-        );
+        self.validate_version()?;
         validate_level(self.master_level)
             .map_err(anyhow::Error::msg)
             .context("Invalid master level")?;
@@ -169,10 +189,24 @@ impl RackFile {
                 .is_none_or(|index| index < self.devices.len()),
             "MIDI destination points to a missing rack instrument"
         );
-        self.midi.validate(|target| {
-            self.devices.get(target.device).is_some_and(|device| {
-                control_index(&instruments[device.instrument].diagram, target).is_some()
+        let settings = self
+            .devices
+            .iter()
+            .enumerate()
+            .map(|(index, device)| {
+                device
+                    .restore(
+                        &instruments[device.instrument].diagram,
+                        directory,
+                        &session.patch_library,
+                    )
+                    .with_context(|| format!("Could not load settings for rack slot {}", index + 1))
             })
+            .collect::<Result<Vec<_>>>()?;
+        self.midi.validate(|target| {
+            settings
+                .get(target.device)
+                .is_some_and(|(diagram, _)| control_index(diagram, target).is_some())
         })?;
         session.replace_rack(
             instruments,
@@ -183,33 +217,133 @@ impl RackFile {
         let ids: Vec<_> = session.devices.iter().map(|device| device.id).collect();
         session.midi = self.midi.remap(|index| ids.get(index).copied())?;
         session.master_level = self.master_level;
-        for (slot, saved) in session.devices.iter_mut().zip(self.devices) {
+        for ((slot, saved), (diagram, patch)) in
+            session.devices.iter_mut().zip(self.devices).zip(settings)
+        {
             slot.mix = saved.mix;
             slot.routes = saved
                 .routes
                 .unwrap_or_default()
                 .map(|target| target.map(|index| ids[index]));
+            slot.diagram = diagram;
+            slot.patch = patch;
         }
+        Ok(())
+    }
+
+    fn validate_version(&self) -> Result<()> {
+        ensure!(
+            (RACK_WITHOUT_PATCHES..=VERSION).contains(&self.version),
+            "Unsupported rack version {}",
+            self.version
+        );
+        ensure!(
+            self.devices.iter().all(|device| match self.version {
+                RACK_WITHOUT_PATCHES => device.patch.is_none() && device.settings.is_none(),
+                RACK_WITH_FILE_PATCHES => !matches!(device.patch, Some(PatchRecord::Source(_))),
+                _ => !matches!(device.patch, Some(PatchRecord::FilePath(_))),
+            }),
+            "Rack patch records do not match rack version {}",
+            self.version
+        );
         Ok(())
     }
 }
 
+impl DeviceRecord {
+    fn capture(
+        device: &Device,
+        instrument: usize,
+        routes: [Option<usize>; 2],
+        definition: &Diagram,
+        directory: &Path,
+        library: &Library,
+    ) -> Result<Self> {
+        let baseline = if let Some(entry) = &device.patch {
+            library.load(entry.source.clone(), definition)?.0
+        } else {
+            definition.clone()
+        };
+        let settings = if device.diagram.graph == baseline.graph {
+            None
+        } else {
+            let values = patch_file::capture(&device.diagram);
+            patch_file::apply(&values, definition)?;
+            Some(values)
+        };
+        Ok(Self {
+            instrument,
+            powered: device.powered,
+            mix: device.mix,
+            routes: routes.iter().any(Option::is_some).then_some(routes),
+            patch: device.patch.as_ref().map(|entry| {
+                PatchRecord::Source(match &entry.source {
+                    Source::File { path } => Source::File {
+                        path: document::relative_to(path, directory).to_owned(),
+                    },
+                    source => source.clone(),
+                })
+            }),
+            settings,
+        })
+    }
+
+    fn restore(
+        &self,
+        definition: &Diagram,
+        directory: &Path,
+        library: &Library,
+    ) -> Result<(Diagram, Option<PatchEntry>)> {
+        let patch = self
+            .patch
+            .as_ref()
+            .map(|record| match record {
+                PatchRecord::FilePath(path) | PatchRecord::Source(Source::File { path }) => {
+                    ensure!(!path.as_os_str().is_empty(), "A linked patch path is empty");
+                    let path = directory.join(path).canonicalize().with_context(|| {
+                        format!("Could not find linked patch {}", path.display())
+                    })?;
+                    Ok(Source::File { path })
+                }
+                PatchRecord::Source(source) => Ok(source.clone()),
+            })
+            .transpose()?;
+        let (baseline, patch) = if let Some(source) = patch {
+            let (diagram, entry) = library.load(source, definition)?;
+            (diagram, Some(entry))
+        } else {
+            (definition.clone(), None)
+        };
+        let diagram = if let Some(settings) = &self.settings {
+            patch_file::apply(settings, &baseline)?
+        } else {
+            baseline
+        };
+        Ok((diagram, patch))
+    }
+}
+
 impl InstrumentRecord {
-    fn capture(instrument: &Instrument, directory: &Path) -> Result<Self> {
+    fn capture(instrument: &Instrument, directory: &Path) -> Result<(Self, Diagram)> {
         if let Some(path) = &instrument.path {
             // Verify the current source before writing a rack that depends on it.
-            instrument_file::load(path)
+            let definition = instrument_file::load(path)
                 .with_context(|| format!("Could not link instrument {}", instrument.name))?;
-            let relative = path.strip_prefix(directory).unwrap_or(path);
-            Ok(Self::Linked {
-                path: relative.to_owned(),
-            })
+            Ok((
+                Self::Linked {
+                    path: document::relative_to(path, directory).to_owned(),
+                },
+                definition,
+            ))
         } else {
-            Ok(Self::Embedded {
-                name: instrument.name.clone(),
-                instrument: InstrumentFile::capture(&instrument.diagram)
-                    .with_context(|| format!("Invalid instrument {}", instrument.name))?,
-            })
+            Ok((
+                Self::Embedded {
+                    name: instrument.name.clone(),
+                    instrument: InstrumentFile::capture(&instrument.diagram)
+                        .with_context(|| format!("Invalid instrument {}", instrument.name))?,
+                },
+                instrument.diagram.clone(),
+            ))
         }
     }
 
@@ -252,8 +386,9 @@ pub(super) fn save(session: &Session, path: &Path) -> Result<()> {
         ensure!(
             session.devices.iter().all(|device| {
                 session.instruments[device.instrument].path.as_deref() != Some(&destination)
+                    && !matches!(&device.patch, Some(PatchEntry { source: Source::File { path }, .. }) if path == &destination)
             }),
-            "The rack file would replace a linked instrument"
+            "The rack file would replace a linked instrument or patch"
         );
     }
     document::write(path, &RackFile::capture(session, &directory)?)
@@ -439,9 +574,12 @@ mod tests {
         let (instrument, module) = opened
             .control_position(&opened.midi.bindings[0].target)
             .context("Binding lost its module")?;
-        assert_eq!(opened.instruments[instrument].label(), "Stage keys");
         assert_eq!(
-            opened.instruments[instrument].diagram.node(module).label(),
+            opened.instruments[opened.devices[instrument].instrument].label(),
+            "Stage keys"
+        );
+        assert_eq!(
+            opened.devices[instrument].diagram.node(module).label(),
             "Brightness"
         );
         opened.apply_midi_control(ControlChange {
@@ -450,7 +588,7 @@ mod tests {
             presses: 0,
         });
         let ModuleSettings::Filter(filter) =
-            opened.instruments[instrument].diagram.graph.modules[module]
+            opened.devices[instrument].diagram.graph.modules[module]
         else {
             anyhow::bail!("Changed a different module");
         };
@@ -478,6 +616,8 @@ mod tests {
             powered: true,
             mix: super::ChannelMix::default(),
             routes: None,
+            patch: None,
+            settings: None,
         });
         document::write(&broken, &record)?;
 

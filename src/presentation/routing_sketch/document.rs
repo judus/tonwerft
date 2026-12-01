@@ -9,6 +9,10 @@ pub(super) fn directory(path: &Path) -> &Path {
         .unwrap_or_else(|| Path::new("."))
 }
 
+pub(super) fn relative_to<'a>(path: &'a Path, directory: &Path) -> &'a Path {
+    path.strip_prefix(directory).unwrap_or(path)
+}
+
 pub(super) fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
     let input = fs::read(path).with_context(|| format!("Could not read {}", path.display()))?;
     serde_json::from_slice(&input)
@@ -16,6 +20,25 @@ pub(super) fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
 }
 
 pub(super) fn write(path: &Path, data: &impl Serialize) -> Result<()> {
+    stage(path, data)?
+        .persist(path)
+        .with_context(|| format!("Could not replace {}", path.display()))?;
+    Ok(())
+}
+
+pub(super) fn write_new(path: &Path, data: &impl Serialize) -> Result<()> {
+    stage(path, data)?
+        .persist_noclobber(path)
+        .with_context(|| {
+            format!(
+                "Could not create {}. Choose a name that is not already in use.",
+                path.display()
+            )
+        })?;
+    Ok(())
+}
+
+fn stage(path: &Path, data: &impl Serialize) -> Result<tempfile::NamedTempFile> {
     let mut staged = tempfile::NamedTempFile::new_in(directory(path))
         .with_context(|| format!("Could not stage {}", path.display()))?;
     serde_json::to_writer_pretty(staged.as_file_mut(), data)
@@ -25,8 +48,5 @@ pub(super) fn write(path: &Path, data: &impl Serialize) -> Result<()> {
         .as_file()
         .sync_all()
         .with_context(|| format!("Could not sync {}", path.display()))?;
-    staged
-        .persist(path)
-        .with_context(|| format!("Could not replace {}", path.display()))?;
-    Ok(())
+    Ok(staged)
 }

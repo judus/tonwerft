@@ -1,10 +1,11 @@
 use super::{
+    canvas_geometry::{CableEnd, CanvasGeometry, CanvasOptions, snap_node},
     connections::{Connections, Socket},
-    model::{Diagram, EditTarget, ModuleKind, ModuleSettings, NodeView, Selection, SocketId},
+    model::{Connection, Diagram, EditTarget, ModuleKind, NodeView, Selection, SocketId},
     module_controls,
 };
 use crate::presentation::{
-    components::{ControlDensity, ControlSurface, ModuleCard, button},
+    components::{ControlSurface, PanelBody, PanelSlots, button, panel_face, panel_material},
     theme,
 };
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
@@ -21,6 +22,7 @@ struct EditMenu {
 
 pub(super) struct Canvas {
     pub(super) zoom: f32,
+    pub(super) options: CanvasOptions,
     pan: Vec2,
     center: Pos2,
     last_size: Vec2,
@@ -31,12 +33,15 @@ pub(super) struct Canvas {
     placement: Option<ModuleKind>,
     edit_menu: Option<EditMenu>,
     marquee_origin: Option<Pos2>,
+    node_drag_position: Option<Pos2>,
+    node_order: Vec<usize>,
 }
 
 impl Default for Canvas {
     fn default() -> Self {
         Self {
             zoom: 1.0,
+            options: CanvasOptions::default(),
             pan: Vec2::ZERO,
             center: Pos2::ZERO,
             last_size: Vec2::ZERO,
@@ -47,6 +52,8 @@ impl Default for Canvas {
             placement: None,
             edit_menu: None,
             marquee_origin: None,
+            node_drag_position: None,
+            node_order: Vec::new(),
         }
     }
 }
@@ -63,15 +70,21 @@ impl Canvas {
         self.marquee_origin = None;
     }
 
+    fn screen_rect(&self, viewport: Rect, world: Rect) -> Rect {
+        Rect::from_min_size(self.point(viewport, world.min), world.size() * self.zoom)
+    }
+
+    fn faceplate(&self, viewport: Rect, node: &NodeView<'_>) -> PanelSlots {
+        PanelSlots::zoomed(self.screen_rect(viewport, node.faceplate_rect()), self.zoom)
+    }
+
     fn world(&self, rect: Rect, screen: Pos2) -> Pos2 {
         self.center + (screen - rect.center() - self.pan) / self.zoom
     }
 
     pub(super) fn show(&mut self, ui: &mut egui::Ui, diagram: &mut Diagram) {
-        let (background, painter) = ui.allocate_painter(
-            ui.available_size().max(egui::vec2(100.0, 200.0)),
-            Sense::click_and_drag(),
-        );
+        let (background, painter) =
+            ui.allocate_painter(ui.available_size().max(Vec2::ZERO), Sense::click_and_drag());
         let rect = background.rect;
         painter.rect_filled(rect, 0, theme::CANVAS);
         if self.focus.is_some() || self.fit_requested || self.last_size != rect.size() {
@@ -86,40 +99,27 @@ impl Canvas {
         }
         let mut canvas_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         canvas_ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+        self.node_order
+            .extend(self.node_order.len()..diagram.node_views.len());
         let placing = self.placement.is_some();
         self.navigate(&background, &canvas_ui);
         let marquee = if placing {
             canvas_ui.disable();
             None
         } else {
-            self.interact_nodes(&mut canvas_ui, rect, diagram);
+            self.update_nodes(&canvas_ui, diagram);
             self.select_on_canvas(&background, &canvas_ui, diagram)
         };
-        let mut x = rect.left() + (self.pan.x % 24.0);
-        while x < rect.right() {
-            let mut y = rect.top() + (self.pan.y % 24.0);
-            while y < rect.bottom() {
-                painter.circle_filled(egui::pos2(x, y), 0.8, theme::CANVAS_GRID);
-                y += 24.0;
-            }
-            x += 24.0;
-        }
-        self.paint_cables(&painter, rect, diagram);
-        for (index, node) in diagram.nodes().enumerate() {
-            self.node(
-                &painter,
-                rect,
-                &node,
-                &self.finish.device().tinted(diagram.module_color(index)),
-                diagram.selected_nodes().contains(&index),
-            );
-        }
-        self.rich_panels(&mut canvas_ui, &painter, rect, diagram);
+        // Raise the selection while preserving the relative order within it.
+        self.node_order
+            .sort_by_key(|index| diagram.selected_nodes().contains(index));
+        self.paint_grid(&painter, rect);
+        self.show_cards(&mut canvas_ui, &painter, rect, diagram, placing);
         if placing {
             self.place_module(ui, &background, &painter, diagram);
         } else {
             self.show_edit_menu(&canvas_ui, rect, diagram);
-            self.show_connections(&mut canvas_ui, &painter, rect, diagram);
+            self.show_connection_picker(&canvas_ui, rect, diagram);
         }
         if let Some(marquee) = marquee {
             painter.rect_filled(marquee, 0, theme::ACCENT.gamma_multiply(0.14));
@@ -139,14 +139,54 @@ impl Canvas {
         );
     }
 
+    fn geometry(&self, viewport: Rect) -> CanvasGeometry {
+        CanvasGeometry {
+            zoom: self.zoom,
+            grid_origin: self.point(viewport, Pos2::ZERO),
+            options: self.options,
+        }
+    }
+
+    fn paint_grid(&self, painter: &egui::Painter, viewport: Rect) {
+        let geometry = self.geometry(viewport);
+        let origin = geometry.grid_origin;
+        let mut spacing = geometry.grid_step();
+        // Keep the grid legible at low zoom by showing every second line as needed.
+        while spacing < 16.0 {
+            spacing *= 2.0;
+        }
+        let first = viewport.min
+            + egui::vec2(
+                (origin.x - viewport.left()).rem_euclid(spacing),
+                (origin.y - viewport.top()).rem_euclid(spacing),
+            );
+        let mut x = first.x;
+        while x < viewport.right() {
+            let mut y = first.y;
+            while y < viewport.bottom() {
+                painter.circle_filled(egui::pos2(x, y), 0.8, theme::CANVAS_GRID);
+                y += spacing;
+            }
+            x += spacing;
+        }
+    }
+
     fn navigate(&mut self, background: &egui::Response, ui: &egui::Ui) {
         if self.connections.active() || self.edit_menu.is_some() || self.marquee_origin.is_some() {
             return;
         }
-        if background.dragged_by(egui::PointerButton::Middle)
-            || background.dragged_by(egui::PointerButton::Secondary)
+        // Card bodies consume drags to shield controls behind them. Pan
+        // gestures can still start on an empty part of a card.
+        if ui.input(|input| input.pointer.middle_down() || input.pointer.secondary_down())
+            && let Some(id) = ui.ctx().dragged_id()
+            && (id == background.id
+                || self
+                    .node_order
+                    .iter()
+                    .any(|&index| id == Self::body_id(ui, index)))
+            && let Some(response) = ui.ctx().read_response(id)
         {
-            self.pan += background.drag_delta();
+            self.pan += response.drag_delta();
         }
         if ui.rect_contains_pointer(background.rect)
             && let Some((cursor, scroll)) = ui.input(|input| {
@@ -206,16 +246,15 @@ impl Canvas {
     }
 
     fn cable_at(&self, rect: Rect, diagram: &Diagram, pos: Pos2) -> Option<usize> {
+        let geometry = self.geometry(rect);
         diagram
             .graph
             .cables
             .iter()
             .enumerate()
             .filter_map(|(index, cable)| {
-                let points = diagram
-                    .cable_points(cable)
-                    .map(|point| self.point(rect, point));
-                let distance = curve_distance(points, pos);
+                let [start, end] = self.cable_ends(rect, diagram, cable);
+                let distance = geometry.cable(start, end).distance(pos);
                 (distance < 9.0).then_some((index, distance))
             })
             .min_by(|left, right| left.1.total_cmp(&right.1))
@@ -235,12 +274,8 @@ impl Canvas {
                     .flatten()
             })
         {
-            let target = diagram
-                .nodes()
-                .rposition(|node| {
-                    Rect::from_min_size(self.point(rect, node.position), node.size() * self.zoom)
-                        .contains(position)
-                })
+            let target = self
+                .node_at(rect, diagram, position)
                 .map(EditTarget::Node)
                 .or_else(|| {
                     self.cable_at(rect, diagram, position)
@@ -306,6 +341,14 @@ impl Canvas {
         }
         if remove {
             diagram.remove(menu.target);
+            if let EditTarget::Node(removed) = menu.target {
+                self.node_order.retain(|&index| index != removed);
+                for index in &mut self.node_order {
+                    if *index > removed {
+                        *index -= 1;
+                    }
+                }
+            }
             self.connections = Connections::default();
             ui.ctx().request_repaint();
         }
@@ -328,7 +371,10 @@ impl Canvas {
             .interact_pointer_pos()
             .or_else(|| ui.input(|input| input.pointer.hover_pos()));
         if let Some(cursor) = cursor.filter(|&pos| viewport.contains(pos)) {
-            let position = self.world(background.rect, cursor) - kind.size() * 0.5;
+            let position = snap_node(
+                self.world(background.rect, cursor) - kind.size() * 0.5,
+                self.options.snap_to_grid,
+            );
             let allowed = diagram.can_place(kind, position);
             if background.clicked() && allowed {
                 diagram.add_module(kind, position);
@@ -336,7 +382,8 @@ impl Canvas {
                 ui.ctx().request_repaint();
                 return;
             }
-            let ghost = Rect::from_center_size(cursor, kind.size() * self.zoom);
+            let ghost =
+                self.screen_rect(background.rect, Rect::from_min_size(position, kind.size()));
             let border = if allowed {
                 theme::ACCENT
             } else {
@@ -350,7 +397,7 @@ impl Canvas {
                 egui::StrokeKind::Inside,
             );
             painter.text(
-                cursor,
+                ghost.center(),
                 Align2::CENTER_CENTER,
                 kind.display().title,
                 FontId::monospace(14.0),
@@ -374,89 +421,179 @@ impl Canvas {
         );
     }
 
-    fn paint_cables(&self, painter: &egui::Painter, rect: Rect, diagram: &Diagram) {
-        for (index, cable) in diagram.graph.cables.iter().enumerate() {
-            let points = diagram
-                .cable_points(cable)
-                .map(|point| self.point(rect, point));
+    fn port_socket(&self, viewport: Rect, node: &NodeView<'_>, id: SocketId) -> Socket {
+        let edge = self.point(viewport, node.port_edge(id.output, id.endpoint.port));
+        Socket {
+            id,
+            center: Socket::jack_center(edge, id.output, self.zoom),
+            plate_edge: edge,
+        }
+    }
+
+    fn cable_ends(&self, viewport: Rect, diagram: &Diagram, cable: &Connection) -> [CableEnd; 2] {
+        [(cable.source, true), (cable.target, false)].map(|(endpoint, output)| {
+            let node = diagram.node(endpoint.node);
+            CableEnd {
+                anchor: self.point(viewport, node.port_edge(output, endpoint.port)),
+                card: self.screen_rect(viewport, node.rect()),
+            }
+        })
+    }
+
+    fn node_at(&self, viewport: Rect, diagram: &Diagram, position: Pos2) -> Option<usize> {
+        let world = self.world(viewport, position);
+        self.node_order
+            .iter()
+            .rev()
+            .copied()
+            .find(|&index| diagram.node(index).rect().contains(world))
+    }
+
+    fn paint_cables(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        diagram: &Diagram,
+    ) -> Vec<Vec<egui::Shape>> {
+        let mut leads = vec![Vec::new(); diagram.node_views.len()];
+        let geometry = self.geometry(rect);
+        let cables = &diagram.graph.cables;
+        let selected = match diagram.selected {
+            Some(Selection::Cable(index)) => Some(index),
+            _ => None,
+        };
+        let ordered = cables
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| Some(*index) != selected)
+            .chain(selected.map(|index| (index, &cables[index])));
+        for (index, cable) in ordered {
+            let [start, end] = self.cable_ends(rect, diagram, cable);
+            let path = geometry.cable(start, end);
             let color = diagram.socket_color(SocketId {
                 endpoint: cable.target,
                 output: false,
             });
-            let selected = diagram.selected == Some(Selection::Cable(index));
+            let selected = Some(index) == selected;
+            let glow = Stroke::new(9.0, color.gamma_multiply(0.13));
+            let wire = Stroke::new(
+                if selected { 3.0 } else { 1.8 },
+                color.gamma_multiply(if selected { 1.0 } else { 0.7 }),
+            );
             if selected {
-                painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
-                    points,
-                    false,
-                    Color32::TRANSPARENT,
-                    Stroke::new(9.0, color.gamma_multiply(0.13)),
-                ));
+                path.paint(painter, glow);
             }
-            painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
-                points,
-                false,
-                Color32::TRANSPARENT,
-                Stroke::new(
-                    if selected { 3.0 } else { 1.8 },
-                    color.gamma_multiply(if selected { 1.0 } else { 0.7 }),
-                ),
-            ));
+            path.paint(painter, wire);
+            // The inset portions belong to their own cards.
+            for (node, edge, output) in [
+                (cable.source.node, start.anchor, true),
+                (cable.target.node, end.anchor, false),
+            ] {
+                let line = [edge, Socket::jack_center(edge, output, self.zoom)];
+                if selected {
+                    leads[node].push(egui::Shape::line_segment(line, glow));
+                }
+                leads[node].push(egui::Shape::line_segment(line, wire));
+            }
         }
+        leads
     }
 
-    fn show_connections(
+    fn show_cards(
         &mut self,
         ui: &mut egui::Ui,
         painter: &egui::Painter,
-        rect: Rect,
+        viewport: Rect,
         diagram: &mut Diagram,
+        placing: bool,
     ) {
-        let cards: Vec<_> = diagram
-            .nodes()
-            .map(|node| {
-                Rect::from_min_size(self.point(rect, node.position), node.size() * self.zoom)
-            })
-            .collect();
-        let mut sockets = Vec::new();
+        let mut sockets = vec![Vec::new(); diagram.node_views.len()];
         for id in diagram.socket_ids() {
-            let endpoint = id.endpoint;
-            let node = &diagram.node(endpoint.node);
-            sockets.push(Socket {
-                id,
-                center: self.point(rect, node.port_position(id.output, endpoint.port)),
-                knob: false,
-            });
-            if !id.output
-                && let Some(column) = knob_column(node.settings, endpoint.port)
-            {
-                let controls = ControlSurface {
-                    painter,
-                    rect: cards[endpoint.node],
-                    scale: self.zoom,
-                    device: self.finish.device(),
-                    density: ControlDensity::Standard,
-                };
-                let (knob, inset) = if let ModuleSettings::Oscillator(oscillator) = node.settings {
-                    (oscillator.knob_rect(&controls, column), 34.0)
-                } else {
-                    (controls.knob_rect(column), 49.0)
-                };
-                sockets.push(Socket {
-                    id,
-                    center: knob.center_top() + egui::vec2(inset, 39.0) * self.zoom,
-                    knob: true,
-                });
-            }
+            let index = id.endpoint.node;
+            sockets[index].push(self.port_socket(viewport, &diagram.node(index), id));
         }
-        if let Some(request) = self
-            .connections
-            .show(ui, painter, self.zoom, &sockets, &cards, diagram)
-        {
+        let cursor = ui
+            .input(|input| input.pointer.interact_pos())
+            .filter(|&pos| ui.clip_rect().contains(pos));
+        let card_under_pointer = cursor.and_then(|pos| self.node_at(viewport, diagram, pos));
+        let hovered = cursor
+            .zip(card_under_pointer)
+            .and_then(|(pos, index)| Socket::under_pointer(&sockets[index], self.zoom, pos));
+        if !placing {
+            self.connections.update(
+                ui,
+                &sockets,
+                hovered,
+                cursor,
+                card_under_pointer.is_some(),
+                diagram,
+            );
+        }
+
+        let mut leads = self.paint_cables(painter, viewport, diagram);
+        if let Some(cursor) = cursor {
+            self.connections.paint_drag(
+                painter,
+                self.geometry(viewport),
+                |index| self.screen_rect(viewport, diagram.node(index).rect()),
+                cursor,
+                hovered,
+                diagram,
+            );
+        }
+
+        // Register and paint a complete card before starting the next one.
+        // Egui resolves overlapping widgets on this layer in registration order.
+        let canvas_clip = ui.clip_rect();
+        for &index in &self.node_order {
+            let node = diagram.node(index);
+            let bounds = self.screen_rect(viewport, node.rect());
+            if !ui.is_rect_visible(bounds) {
+                continue;
+            }
+            ui.set_clip_rect(canvas_clip.intersect(bounds));
+            let painter = &painter.with_clip_rect(bounds);
+            let slots = self.faceplate(viewport, &node);
+            let device = &self.finish.device().tinted(diagram.module_color(index));
+            Self::register_node(ui, index, &node, bounds, slots.header());
+            self.node(painter, viewport, &node, device);
+            if node.kind().has_controls() {
+                let surface = ControlSurface {
+                    painter,
+                    slots,
+                    device,
+                };
+                module_controls::show(ui, &surface, diagram, index, true);
+            }
+            painter.extend(std::mem::take(&mut leads[index]));
+            self.connections.show_sockets(
+                ui,
+                painter,
+                self.zoom,
+                &sockets[index],
+                diagram,
+                hovered,
+            );
+            if diagram.selected_nodes().contains(&index) {
+                painter.rect_stroke(
+                    bounds,
+                    0,
+                    Stroke::new(1.5, device.accent),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            ui.set_clip_rect(canvas_clip);
+        }
+    }
+
+    fn show_connection_picker(&mut self, ui: &egui::Ui, rect: Rect, diagram: &mut Diagram) {
+        if let Some(request) = self.connections.show_picker(ui, diagram) {
             let at = self.world(rect, request.at);
-            if let Some(node) = diagram.add_connected(request.origin, request.port, at) {
+            if let Some(node) =
+                diagram.add_connected(request.origin, request.port, at, self.options.snap_to_grid)
+            {
                 let placed = diagram.node(node).rect();
-                let placed_on_screen =
-                    Rect::from_min_max(self.point(rect, placed.min), self.point(rect, placed.max));
+                let placed_on_screen = self.screen_rect(rect, placed);
                 if !rect.contains_rect(placed_on_screen) {
                     self.focus = Some(placed.expand(30.0));
                 }
@@ -465,65 +602,64 @@ impl Canvas {
         }
     }
 
-    fn rich_panels(
-        &self,
-        ui: &mut egui::Ui,
-        painter: &egui::Painter,
-        rect: Rect,
-        diagram: &mut Diagram,
-    ) {
-        for index in 0..diagram.node_views.len() {
-            let node = &diagram.node(index);
-            if !node.kind().has_controls() {
-                continue;
-            }
-            let panel_rect =
-                Rect::from_min_size(self.point(rect, node.position), node.size() * self.zoom);
-            let controls = ControlSurface {
-                painter,
-                rect: panel_rect,
-                scale: self.zoom,
-                device: &self.finish.device().tinted(diagram.module_color(index)),
-                density: ControlDensity::Standard,
-            };
-            module_controls::show(ui, &controls, diagram, index, true);
-        }
+    fn body_id(ui: &egui::Ui, index: usize) -> egui::Id {
+        ui.scope_id().with(("sketch-node", index))
     }
 
-    fn interact_nodes(&self, ui: &mut egui::Ui, rect: Rect, diagram: &mut Diagram) {
-        // Update module positions before deriving cable geometry.
+    fn header_id(ui: &egui::Ui, index: usize) -> egui::Id {
+        ui.scope_id().with(("sketch-header", index))
+    }
+
+    fn register_node(ui: &egui::Ui, index: usize, node: &NodeView<'_>, bounds: Rect, header: Rect) {
+        // The full card blocks both clicks and drags aimed at cards behind it.
+        ui.interact(bounds, Self::body_id(ui, index), Sense::click_and_drag());
+        let display = node.kind().display();
+        ui.interact(header, Self::header_id(ui, index), Sense::click_and_drag())
+            .on_hover_text(format!(
+                "{} · {}\n{}",
+                node.label(),
+                display.category,
+                display.description
+            ))
+            .on_hover_cursor(egui::CursorIcon::Grab);
+    }
+
+    fn update_nodes(&mut self, ui: &egui::Ui, diagram: &mut Diagram) {
+        // Egui resolves interaction against the last frame's widgets. Read their
+        // responses before painting so moved cards and cables share new geometry.
         let mut movement = Vec2::ZERO;
         for index in 0..diagram.node_views.len() {
-            let node = diagram.node(index);
-            let node_rect =
-                Rect::from_min_size(self.point(rect, node.position), node.size() * self.zoom);
-            let description = node.kind().display().description;
-            let body = ui.interact(
-                node_rect,
-                ui.scope_id().with(("sketch-node", index)),
-                Sense::click(),
-            );
-            if body.clicked() {
+            if ui
+                .ctx()
+                .read_response(Self::body_id(ui, index))
+                .is_some_and(|r| r.clicked())
+            {
                 diagram.selected = Some(Selection::node(index));
             }
-            let header = ModuleCard::header_rect(node_rect, self.zoom);
-            let response = ui.interact(
-                header,
-                ui.scope_id().with(("sketch-header", index)),
-                Sense::click_and_drag(),
-            );
+            let Some(response) = ui.ctx().read_response(Self::header_id(ui, index)) else {
+                continue;
+            };
             let primary = egui::PointerButton::Primary;
             if response.clicked()
                 || (response.drag_started_by(primary) && !diagram.selected_nodes().contains(&index))
             {
                 diagram.selected = Some(Selection::node(index));
             }
-            if response.dragged_by(primary) {
-                movement = response.drag_delta() / self.zoom;
+            let position = diagram.node(index).position;
+            if response.drag_started_by(primary) {
+                self.node_drag_position = Some(position);
+                self.node_order.retain(|&other| other != index);
+                self.node_order.push(index);
             }
-            response
-                .on_hover_text(description)
-                .on_hover_cursor(egui::CursorIcon::Grab);
+            if response.dragged_by(primary)
+                && let Some(free) = &mut self.node_drag_position
+            {
+                *free += response.drag_delta() / self.zoom;
+                movement = snap_node(*free, self.options.snap_to_grid) - position;
+            }
+        }
+        if !ui.input(|input| input.pointer.primary_down()) {
+            self.node_drag_position = None;
         }
         if movement != Vec2::ZERO {
             let Diagram {
@@ -545,61 +681,90 @@ impl Canvas {
         canvas: Rect,
         node: &NodeView<'_>,
         device: &theme::DeviceTheme,
-        selected: bool,
     ) {
-        let rect = Rect::from_min_size(self.point(canvas, node.position), node.size() * self.zoom);
-        ModuleCard {
-            controls: ControlSurface {
-                painter,
-                rect,
-                scale: self.zoom,
-                device,
-                density: ControlDensity::Standard,
-            },
+        let rect = self.screen_rect(canvas, node.rect());
+        if !painter.clip_rect().intersects(rect) {
+            return;
         }
-        .paint(node.label(), node.kind().display().category, selected);
-        let font_size = (14.0 * self.zoom).max(10.0);
-        let at = |x, y| rect.min + egui::vec2(x, y) * self.zoom;
-        let mut y = 81.0;
+        let faceplate = self.faceplate(canvas, node);
+        let body = if node.kind().has_controls() {
+            PanelBody::SplitAtKnobs
+        } else {
+            PanelBody::Continuous
+        };
+        faceplate.paint(painter, device, node.label(), 0.0, body);
+        let footer = Rect::from_min_max(faceplate.bounds().left_bottom(), rect.max);
+        panel_material::paint(painter, footer, panel_face(device));
+        let pixel = painter.pixels_per_point().recip();
+        painter.hline(
+            footer.x_range(),
+            footer.top(),
+            Stroke::new(pixel, theme::CANVAS),
+        );
+        let font_size = (14.0 * self.zoom).max(8.0);
+        let mut y = faceplate.header().bottom() + 19.0 * self.zoom;
+        let inset = 12.0 * self.zoom;
         for &(label, value) in node.kind().display().fields {
             painter.text(
-                at(14.0, y),
+                egui::pos2(rect.left() + inset, y),
                 Align2::LEFT_CENTER,
                 label,
                 FontId::proportional(font_size * 0.85),
                 theme::MUTED,
             );
             painter.text(
-                at(node.size().x - 14.0, y),
+                egui::pos2(rect.right() - inset, y),
                 Align2::RIGHT_CENTER,
                 value,
                 FontId::monospace(font_size * 0.85),
                 theme::TEXT,
             );
-            y += 21.0;
+            y += 21.0 * self.zoom;
         }
+        self.port_labels(painter, canvas, node, footer, font_size);
+    }
+
+    fn port_labels(
+        &self,
+        painter: &egui::Painter,
+        canvas: Rect,
+        node: &NodeView<'_>,
+        footer: Rect,
+        font_size: f32,
+    ) {
+        let kind = node.kind();
+        let inset = 12.0 * self.zoom;
         for output in [false, true] {
-            for (index, port) in node.kind().ports(output).iter().enumerate() {
-                let position = self.point(canvas, node.port_position(output, index));
-                let inset = egui::vec2(12.0 * self.zoom, 0.0);
-                let color = if !output && node.kind().accepts_multiple(index) {
+            let opposite_count = kind.ports(!output).len();
+            for (index, port) in kind.ports(output).iter().enumerate() {
+                let edge = self.point(canvas, node.port_edge(output, index));
+                let position = Socket::jack_center(edge, output, self.zoom);
+                let color = if !output && kind.accepts_multiple(index) {
                     theme::MOD_ROUTE
                 } else {
                     port.signal.color()
                 };
-                painter.text(
-                    if output {
-                        position - inset
-                    } else {
-                        position + inset
-                    },
-                    if output {
-                        Align2::RIGHT_CENTER
-                    } else {
-                        Align2::LEFT_CENTER
-                    },
-                    port.label,
+                let mut label = egui::text::LayoutJob::simple_singleline(
+                    port.label.to_owned(),
                     FontId::proportional(font_size * 0.9),
+                    color,
+                );
+                let room = if index < opposite_count {
+                    footer.width() * 0.5
+                } else {
+                    footer.width()
+                };
+                label.wrap.max_width = (room - (edge.x - position.x).abs() - inset * 1.5).max(0.0);
+                label.wrap.max_rows = 1;
+                let label = painter.layout_job(label);
+                let x = if output {
+                    position.x - inset - label.size().x
+                } else {
+                    position.x + inset
+                };
+                painter.galley(
+                    egui::pos2(x, position.y - label.size().y * 0.5),
+                    label,
                     color,
                 );
             }
@@ -607,70 +772,34 @@ impl Canvas {
     }
 }
 
-fn knob_column(preview: ModuleSettings, input: usize) -> Option<u16> {
-    if let (ModuleSettings::Oscillator(oscillator), 3) = (preview, input)
-        && oscillator.shape.has_pulse()
-    {
-        return Some(5);
-    }
-    match (preview.kind(), input) {
-        (ModuleKind::Lfo | ModuleKind::Oscillator, 0) => Some(0),
-        (ModuleKind::Oscillator, 1) => Some(1),
-        (ModuleKind::Lfo, 1) => Some(2),
-        _ => None,
-    }
-}
-
-fn curve_distance(points: [Pos2; 4], pos: Pos2) -> f32 {
-    let mut previous = points[0];
-    let mut closest = f32::INFINITY;
-    for step in 1_u16..=32 {
-        let t = f32::from(step) / 32.0;
-        let s = 1.0 - t;
-        let next = (points[0].to_vec2() * s * s * s
-            + points[1].to_vec2() * 3.0 * s * s * t
-            + points[2].to_vec2() * 3.0 * s * t * t
-            + points[3].to_vec2() * t * t * t)
-            .to_pos2();
-        let segment = next - previous;
-        let along = if segment.length_sq() > 0.0 {
-            ((pos - previous).dot(segment) / segment.length_sq()).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        closest = closest.min(pos.distance(previous + segment * along));
-        previous = next;
-    }
-    closest
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Canvas, Diagram, EditTarget, Selection};
+    use super::{Canvas, Diagram, EditTarget, Selection, SocketId};
     use crate::oscillator::Waveform;
+    use crate::presentation::routing_sketch::canvas_geometry::{CablePath, CableStyle};
     use crate::presentation::routing_sketch::examples::modulation_study;
-    use crate::presentation::routing_sketch::model::Endpoint;
+    use crate::presentation::routing_sketch::model::{Endpoint, ModuleSettings};
     use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, Rect};
 
     fn oscillator_preview(
         diagram: &Diagram,
         index: usize,
     ) -> &crate::instrument::OscillatorParameters {
-        let super::ModuleSettings::Oscillator(preview) = &diagram.graph.modules[index] else {
+        let ModuleSettings::Oscillator(preview) = &diagram.graph.modules[index] else {
             unreachable!("Test fixture requires an oscillator at this index");
         };
         preview
     }
 
     fn lfo_preview(diagram: &Diagram) -> &crate::instrument::LfoParameters {
-        let super::ModuleSettings::Lfo(preview) = &diagram.graph.modules[3] else {
+        let ModuleSettings::Lfo(preview) = &diagram.graph.modules[3] else {
             unreachable!("Test fixture requires an LFO");
         };
         preview
     }
 
     fn envelope_preview(diagram: &Diagram) -> &crate::instrument::EnvelopeParameters {
-        let super::ModuleSettings::Envelope(preview) = &diagram.graph.modules[2] else {
+        let ModuleSettings::Envelope(preview) = &diagram.graph.modules[2] else {
             unreachable!("Test fixture requires an envelope");
         };
         preview
@@ -692,6 +821,17 @@ mod tests {
         events: Vec<Event>,
         modifiers: Modifiers,
     ) -> Rect {
+        let (viewport, _) = render_frame(ctx, canvas, diagram, events, modifiers);
+        viewport
+    }
+
+    fn render_frame(
+        ctx: &egui::Context,
+        canvas: &mut Canvas,
+        diagram: &mut Diagram,
+        events: Vec<Event>,
+        modifiers: Modifiers,
+    ) -> (Rect, Vec<egui::epaint::ClippedShape>) {
         let mut viewport = Rect::NOTHING;
         let mut output = ctx.run_ui(
             egui::RawInput {
@@ -707,7 +847,52 @@ mod tests {
             },
         );
         output.textures_delta.clear();
-        viewport
+        (viewport, output.shapes)
+    }
+
+    fn on_face<T>(
+        ctx: &egui::Context,
+        canvas: &Canvas,
+        viewport: Rect,
+        diagram: &Diagram,
+        index: usize,
+        locate: impl FnOnce(&super::ControlSurface<'_>) -> T,
+    ) -> T {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        locate(&super::ControlSurface {
+            slots: canvas.faceplate(viewport, &diagram.node(index)),
+            painter: &painter,
+            device: canvas.finish.device(),
+        })
+    }
+
+    fn knob_position(
+        ctx: &egui::Context,
+        canvas: &Canvas,
+        viewport: Rect,
+        diagram: &Diagram,
+        index: usize,
+        slot: (u16, u16),
+    ) -> Pos2 {
+        on_face(ctx, canvas, viewport, diagram, index, |face| {
+            face.knob_center(face.knob_slot(slot.0, slot.1))
+        })
+    }
+
+    fn jack(
+        canvas: &Canvas,
+        viewport: Rect,
+        diagram: &Diagram,
+        endpoint: Endpoint,
+        output: bool,
+    ) -> Pos2 {
+        canvas
+            .port_socket(
+                viewport,
+                &diagram.node(endpoint.node),
+                SocketId { endpoint, output },
+            )
+            .center
     }
 
     fn button(pos: Pos2, pressed: bool) -> Event {
@@ -830,6 +1015,26 @@ mod tests {
             vec![middle(start + delta, false)],
         );
         assert_eq!(canvas.pan, delta);
+        let card = canvas.point(viewport, diagram.node(0).rect().center());
+        frame(
+            &ctx,
+            &mut canvas,
+            &mut diagram,
+            vec![Event::PointerMoved(card), middle(card, true)],
+        );
+        frame(
+            &ctx,
+            &mut canvas,
+            &mut diagram,
+            vec![Event::PointerMoved(card + delta)],
+        );
+        frame(
+            &ctx,
+            &mut canvas,
+            &mut diagram,
+            vec![middle(card + delta, false)],
+        );
+        assert!((canvas.pan - 2.0 * delta).length() < 0.01);
         assert_eq!(diagram.selected_nodes(), &[0, 1]);
     }
 
@@ -878,22 +1083,241 @@ mod tests {
     }
 
     #[test]
-    fn clicking_a_cable_selects_the_connection_instead_of_a_module() {
+    fn patched_jacks_are_inside_the_plate_and_visible_wires_reach_them() -> anyhow::Result<()> {
+        use anyhow::Context as _;
+
+        let ctx = egui::Context::default();
+        let mut canvas = Canvas::default();
+        let mut diagram = modulation_study();
+        let (viewport, shapes) =
+            render_frame(&ctx, &mut canvas, &mut diagram, vec![], Modifiers::NONE);
+        for node in diagram.nodes() {
+            let face = canvas.faceplate(viewport, &node).bounds();
+            assert!(
+                shapes.iter().all(|shape| !matches!(
+                    &shape.shape,
+                    egui::Shape::Circle(circle)
+                        if face.contains(circle.center)
+                            && circle.fill == crate::presentation::theme::CANVAS
+                )),
+                "Only the connector plate should have patch sockets"
+            );
+        }
+        let cable = &diagram.graph.cables[1];
+        for (endpoint, output_port) in [(cable.source, true), (cable.target, false)] {
+            let node = diagram.node(endpoint.node);
+            let socket = canvas.port_socket(
+                viewport,
+                &node,
+                SocketId {
+                    endpoint,
+                    output: output_port,
+                },
+            );
+            let bounds = canvas.screen_rect(viewport, node.rect());
+            let circle = shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Circle(circle)
+                        if circle.center.distance(socket.center) < 0.01
+                            && circle.fill == crate::presentation::theme::CANVAS =>
+                    {
+                        Some(circle)
+                    }
+                    _ => None,
+                })
+                .context("The connected jack has a visible socket")?;
+            let jack =
+                Rect::from_center_size(circle.center, egui::Vec2::splat(2.0 * circle.radius));
+            assert!(bounds.shrink(0.5).contains_rect(jack));
+            let edge = socket.plate_edge;
+            assert!(shapes.iter().any(|shape| matches!(
+                &shape.shape,
+                egui::Shape::LineSegment { points, .. }
+                    if points[0].distance(edge) < 0.01 && points[1].distance(socket.center) < 0.01
+            )));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_dragged_card_paints_its_background_above_a_covered_jack_and_lead() -> anyhow::Result<()> {
+        use anyhow::Context as _;
+
         let ctx = egui::Context::default();
         let mut canvas = Canvas::default();
         let mut diagram = modulation_study();
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
-        let points = diagram.cable_points(&diagram.graph.cables[1]);
-        let pos = canvas.point(viewport, points[0] + (points[3] - points[0]) * 0.5);
+        let lfo_start = diagram.node(3).position;
+        let oscillator = diagram.node(4).position;
+        let header = canvas
+            .faceplate(viewport, &diagram.node(3))
+            .header()
+            .center();
+        let destination = oscillator + egui::vec2(-50.0, 285.0);
+        let delta = (destination - lfo_start) * canvas.zoom;
+        drag_at(&ctx, &mut canvas, &mut diagram, header, delta);
+        assert_eq!(diagram.selected_nodes(), &[3]);
+        let (_, shapes) = render_frame(&ctx, &mut canvas, &mut diagram, vec![], Modifiers::NONE);
+        let port = diagram.graph.cables[4].target;
+        let socket = canvas.port_socket(
+            viewport,
+            &diagram.node(port.node),
+            SocketId {
+                endpoint: port,
+                output: false,
+            },
+        );
+        let front_plate = shapes.iter().rposition(|shape| matches!(
+            &shape.shape,
+            egui::Shape::Rect(plate)
+                if plate.rect.contains(socket.center)
+                    && plate.fill.a() == 255
+                    && shape.clip_rect == canvas.screen_rect(viewport, diagram.node(3).rect())
+        )).context("The foreground card covers the jack")?;
+        let jack = shapes
+            .iter()
+            .position(|shape| {
+                matches!(
+                    &shape.shape,
+                    egui::Shape::Circle(circle)
+                        if circle.center.distance(socket.center) < 0.01
+                            && circle.fill == crate::presentation::theme::CANVAS
+                )
+            })
+            .context("The rear card paints its jack")?;
+        let lead = shapes
+            .iter()
+            .position(|shape| {
+                matches!(
+                    &shape.shape,
+                    egui::Shape::LineSegment { points, .. }
+                        if points[0].distance(socket.plate_edge) < 0.01
+                            && points[1].distance(socket.center) < 0.01
+                )
+            })
+            .context("The rear card paints its cable lead")?;
+        assert!(lead < jack && jack < front_plate);
+        Ok(())
+    }
+
+    #[test]
+    fn covered_knobs_and_jacks_cannot_receive_input_through_the_front_card() {
+        let ctx = egui::Context::default();
+        let mut canvas = Canvas::default();
+        let mut diagram = modulation_study();
+        let oscillator = diagram.node(4).position;
+        diagram.node_views[3].position = oscillator + egui::vec2(-50.0, 110.0);
+        diagram.selected = Some(Selection::node(3));
+        let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
+        let pitch = oscillator_preview(&diagram, 4).pitch;
+        let knob = knob_position(&ctx, &canvas, viewport, &diagram, 4, (0, 5));
+        drag_at(
+            &ctx,
+            &mut canvas,
+            &mut diagram,
+            knob,
+            egui::vec2(0.0, -45.0),
+        );
+        assert_eq!(
+            oscillator_preview(&diagram, 4).pitch.to_bits(),
+            pitch.to_bits()
+        );
+        assert_eq!(diagram.selected_nodes(), &[3]);
+        assert_eq!(canvas.pan, egui::Vec2::ZERO);
+
+        let hidden_input = Endpoint { node: 4, port: 1 };
+        let hidden_jack = jack(&canvas, viewport, &diagram, hidden_input, false);
+        click_at(&ctx, &mut canvas, &mut diagram, hidden_jack);
+        assert!(!canvas.connections.active());
+
+        let source = jack(
+            &canvas,
+            viewport,
+            &diagram,
+            Endpoint { node: 2, port: 0 },
+            true,
+        );
+        let cables = diagram.graph.cables.clone();
+        drag_at(
+            &ctx,
+            &mut canvas,
+            &mut diagram,
+            source,
+            hidden_jack - source,
+        );
+        assert!(diagram.graph.cables == cables);
+        assert!(!canvas.connections.active());
+
+        // Select the oscillator from its uncovered header. Its jack should work again.
+        let header = canvas
+            .faceplate(viewport, &diagram.node(4))
+            .header()
+            .center();
+        click_at(&ctx, &mut canvas, &mut diagram, header);
+        assert_eq!(diagram.selected_nodes(), &[4]);
+        click_at(&ctx, &mut canvas, &mut diagram, hidden_jack);
+        assert!(canvas.connections.active());
+    }
+
+    #[test]
+    fn clicking_a_cable_selects_it_in_both_styles() {
+        for style in [CableStyle::Curved, CableStyle::RightAngle] {
+            let ctx = egui::Context::default();
+            let mut canvas = Canvas::default();
+            canvas.options.cable_style = style;
+            canvas.options.snap_to_grid = true;
+            let mut diagram = modulation_study();
+            let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
+            let [start, end] = canvas.cable_ends(viewport, &diagram, &diagram.graph.cables[1]);
+            let path = canvas.geometry(viewport).cable(start, end);
+            let pos = match path {
+                CablePath::Curve(points) => points[0].lerp(points[3], 0.5),
+                CablePath::Segments(points) => points[1].lerp(points[2], 0.5),
+            };
+            click_at(&ctx, &mut canvas, &mut diagram, pos);
+            assert!(diagram.selected == Some(Selection::Cable(1)));
+        }
+    }
+
+    #[test]
+    fn grid_snaps_placement_and_accumulates_small_drag_steps() {
+        let ctx = egui::Context::default();
+        let mut canvas = Canvas::default();
+        canvas.options.snap_to_grid = true;
+        let mut diagram = Diagram::default();
+        let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
+        let kind = super::ModuleKind::Keyboard;
+        let cursor = canvas.point(viewport, egui::pos2(53.0, 77.0) + kind.size() * 0.5);
+        canvas.begin_placement(kind);
+        click_at(&ctx, &mut canvas, &mut diagram, cursor);
+        assert_eq!(diagram.node(0).position, egui::pos2(48.0, 72.0));
+
+        frame(&ctx, &mut canvas, &mut diagram, vec![]);
+        let start = canvas
+            .faceplate(viewport, &diagram.node(0))
+            .header()
+            .center();
         frame(
             &ctx,
             &mut canvas,
             &mut diagram,
-            vec![Event::PointerMoved(pos), button(pos, true)],
+            vec![Event::PointerMoved(start), button(start, true)],
         );
-        frame(&ctx, &mut canvas, &mut diagram, vec![button(pos, false)]);
-        assert!(diagram.selected == Some(Selection::Cable(1)));
+        let mut cursor = start;
+        for distance in (4_u16..=32).step_by(4) {
+            cursor = start + egui::vec2(f32::from(distance) * canvas.zoom, 0.0);
+            frame(
+                &ctx,
+                &mut canvas,
+                &mut diagram,
+                vec![Event::PointerMoved(cursor)],
+            );
+        }
+        frame(&ctx, &mut canvas, &mut diagram, vec![button(cursor, false)]);
+        assert_eq!(diagram.node(0).position, egui::pos2(72.0, 72.0));
     }
+
     #[test]
     fn oscillator_knob_drag_is_bounded_and_does_not_pan_or_move_nodes() {
         let ctx = egui::Context::default();
@@ -902,7 +1326,7 @@ mod tests {
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
         let fixed = canvas.point(viewport, diagram.node(0).position);
         let oscillator = diagram.node(4).position;
-        let start = canvas.point(viewport, oscillator + egui::vec2(50.0, 292.0));
+        let start = knob_position(&ctx, &canvas, viewport, &diagram, 4, (0, 5));
         let initial = oscillator_preview(&diagram, 4).pitch;
         frame(
             &ctx,
@@ -910,7 +1334,7 @@ mod tests {
             &mut diagram,
             vec![Event::PointerMoved(start), button(start, true)],
         );
-        let end = start - egui::vec2(0.0, 30.0 * canvas.zoom);
+        let end = start - egui::vec2(0.0, 30.0 * canvas.zoom * super::PanelSlots::CONTROL_SCALE);
         frame(
             &ctx,
             &mut canvas,
@@ -938,7 +1362,7 @@ mod tests {
 
     #[test]
     fn fine_tune_mixer_and_pitch_sweep_edit_only_their_own_on_card_parameters() {
-        use super::{ModuleKind, ModuleSettings};
+        use super::ModuleKind;
 
         let ctx = egui::Context::default();
         let mut canvas = Canvas::default();
@@ -948,14 +1372,10 @@ mod tests {
         let sweep = diagram.add_module(ModuleKind::PitchSweep, egui::pos2(1000.0, 0.0));
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
         let initial_pitch = oscillator_preview(&diagram, oscillator).pitch;
-        for (index, position) in [
-            (oscillator, (296.0, 292.0)),
-            (mixer, (60.0, 104.0)),
-            (sweep, (260.0, 104.0)),
-        ] {
+        for (index, slot) in [(oscillator, (3, 5)), (mixer, (0, 3)), (sweep, (2, 3))] {
             let origin = diagram.node(index).position;
-            let start = canvas.point(viewport, origin + egui::vec2(position.0, position.1));
-            let delta = egui::vec2(0.0, -30.0 * canvas.zoom);
+            let start = knob_position(&ctx, &canvas, viewport, &diagram, index, slot);
+            let delta = egui::vec2(0.0, -30.0 * canvas.zoom * super::PanelSlots::CONTROL_SCALE);
             drag_at(&ctx, &mut canvas, &mut diagram, start, delta);
             assert_eq!(diagram.node(index).position, origin);
         }
@@ -988,9 +1408,9 @@ mod tests {
         let mut diagram = modulation_study();
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
         let origin = diagram.node(4).position;
-        let start = canvas.point(viewport, origin + egui::vec2(378.0, 292.0));
+        let start = knob_position(&ctx, &canvas, viewport, &diagram, 4, (4, 5));
         let initial_pitch = oscillator_preview(&diagram, 4).pitch;
-        let zoom = canvas.zoom;
+        let zoom = canvas.zoom * super::PanelSlots::CONTROL_SCALE;
         frame(
             &ctx,
             &mut canvas,
@@ -1040,10 +1460,9 @@ mod tests {
             .ok_or_else(|| anyhow::anyhow!("Missing sync cable"))?;
         let (source, target) = (sync.source, sync.target);
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
-        let button = canvas.point(
-            viewport,
-            diagram.node(target.node).position + egui::vec2(529.0, 86.0),
-        );
+        let button = on_face(&ctx, &canvas, viewport, &diagram, target.node, |face| {
+            face.choice_slot(5, 6).center()
+        });
 
         for expected in [false, true] {
             click_at(&ctx, &mut canvas, &mut diagram, button);
@@ -1063,7 +1482,7 @@ mod tests {
         let mut canvas = Canvas::default();
         let mut diagram = modulation_study();
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
-        let start = canvas.point(viewport, diagram.node(4).position + egui::vec2(50.0, 292.0));
+        let start = knob_position(&ctx, &canvas, viewport, &diagram, 4, (0, 5));
         let initial = oscillator_preview(&diagram, 4).pitch;
         frame(
             &ctx,
@@ -1071,7 +1490,7 @@ mod tests {
             &mut diagram,
             vec![Event::PointerMoved(start), button(start, true)],
         );
-        let end = start - egui::vec2(0.0, 18.0 * canvas.zoom);
+        let end = start - egui::vec2(0.0, 18.0 * canvas.zoom * super::PanelSlots::CONTROL_SCALE);
         frame_with_modifiers(
             &ctx,
             &mut canvas,
@@ -1097,37 +1516,20 @@ mod tests {
     }
 
     #[test]
-    fn oscillator_shape_and_connection_controls_select_their_own_targets() {
+    fn choosing_a_waveform_preserves_the_oscillators_cables() {
         let ctx = egui::Context::default();
         let mut canvas = Canvas::default();
         let mut diagram = modulation_study();
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
-        let oscillator = diagram.node(4).position;
-        let saw = canvas.point(viewport, oscillator + egui::vec2(210.0, 86.0));
-        frame(
-            &ctx,
-            &mut canvas,
-            &mut diagram,
-            vec![Event::PointerMoved(saw), button(saw, true)],
-        );
-        frame(&ctx, &mut canvas, &mut diagram, vec![button(saw, false)]);
+        let saw = on_face(&ctx, &canvas, viewport, &diagram, 4, |face| {
+            face.choice_slot(1, 5).center()
+        });
+        let cables = diagram.graph.cables.clone();
+        click_at(&ctx, &mut canvas, &mut diagram, saw);
         assert_eq!(oscillator_preview(&diagram, 4).shape, Waveform::Saw);
-        diagram.selected = None;
-        let assignment = canvas.point(viewport, oscillator + egui::vec2(210.0, 384.0));
-        frame(
-            &ctx,
-            &mut canvas,
-            &mut diagram,
-            vec![Event::PointerMoved(assignment), button(assignment, true)],
-        );
-        frame(
-            &ctx,
-            &mut canvas,
-            &mut diagram,
-            vec![button(assignment, false)],
-        );
-        assert!(diagram.selected == Some(Selection::Cable(4)));
+        assert!(diagram.graph.cables == cables);
     }
+
     fn click_at(ctx: &egui::Context, canvas: &mut Canvas, diagram: &mut Diagram, pos: Pos2) {
         frame(
             ctx,
@@ -1168,15 +1570,17 @@ mod tests {
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
         let fixed = canvas.point(viewport, diagram.node(0).position);
         let lfo = diagram.node(3).position;
-        let triangle = canvas.point(viewport, lfo + egui::vec2(102.0, 86.0));
+        let triangle = on_face(&ctx, &canvas, viewport, &diagram, 3, |face| {
+            face.choice_slot(1, 8).center()
+        });
         click_at(&ctx, &mut canvas, &mut diagram, triangle);
         assert_eq!(
             lfo_preview(&diagram).shape,
             super::super::waveform::Shape::Triangle
         );
         assert_eq!(oscillator_preview(&diagram, 4).shape, Waveform::Sine);
-        let phase = canvas.point(viewport, lfo + egui::vec2(220.0, 292.0));
-        let delta = egui::vec2(0.0, -36.0 * canvas.zoom);
+        let phase = knob_position(&ctx, &canvas, viewport, &diagram, 3, (1, 3));
+        let delta = egui::vec2(0.0, -36.0 * canvas.zoom * super::PanelSlots::CONTROL_SCALE);
         drag_at(&ctx, &mut canvas, &mut diagram, phase, delta);
         assert!((lfo_preview(&diagram).phase - 0.2).abs() < 0.001);
         assert!((oscillator_preview(&diagram, 4).phase - 0.5).abs() < f32::EPSILON);
@@ -1202,17 +1606,17 @@ mod tests {
         };
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
         let position = diagram.node(index).position;
-        let knob = canvas.point(viewport, position + egui::vec2(57.0, 101.0));
-        let delta = egui::vec2(0.0, -36.0 * canvas.zoom);
+        let knob = knob_position(&ctx, &canvas, viewport, &diagram, index, (0, 3));
+        let delta = egui::vec2(0.0, -36.0 * canvas.zoom * super::PanelSlots::CONTROL_SCALE);
         drag_at(&ctx, &mut canvas, &mut diagram, knob, delta);
-        let super::ModuleSettings::Filter(filter) = diagram.graph.modules[index] else {
+        let ModuleSettings::Filter(filter) = diagram.graph.modules[index] else {
             unreachable!("Starter must include a low-pass filter")
         };
         assert!(filter.cutoff_hz() > 3_000.0);
         assert!(filter.resonance.abs() < f32::EPSILON);
-        let resonance = canvas.point(viewport, position + egui::vec2(153.0, 101.0));
+        let resonance = knob_position(&ctx, &canvas, viewport, &diagram, index, (1, 3));
         drag_at(&ctx, &mut canvas, &mut diagram, resonance, delta);
-        let super::ModuleSettings::Filter(updated) = diagram.graph.modules[index] else {
+        let ModuleSettings::Filter(updated) = diagram.graph.modules[index] else {
             unreachable!("Starter must include a low-pass filter")
         };
         assert_eq!(updated.cutoff.to_bits(), filter.cutoff.to_bits());
@@ -1234,8 +1638,8 @@ mod tests {
         let mut diagram = modulation_study();
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
         let envelope = diagram.node(2).position;
-        let sustain = canvas.point(viewport, envelope + egui::vec2(270.0, 292.0));
-        let delta = egui::vec2(0.0, 36.0 * canvas.zoom);
+        let sustain = knob_position(&ctx, &canvas, viewport, &diagram, 2, (2, 4));
+        let delta = egui::vec2(0.0, 36.0 * canvas.zoom * super::PanelSlots::CONTROL_SCALE);
         let attack = envelope_preview(&diagram).attack;
         drag_at(&ctx, &mut canvas, &mut diagram, sustain, delta);
         assert!((envelope_preview(&diagram).sustain - 0.55).abs() < 0.001);
@@ -1245,22 +1649,7 @@ mod tests {
     }
 
     #[test]
-    fn modulation_assignment_strips_select_the_correct_shared_connections() {
-        let ctx = egui::Context::default();
-        let mut canvas = Canvas::default();
-        let mut diagram = modulation_study();
-        let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
-        for (node, cable) in [(2, 1), (3, 3), (4, 4)] {
-            let pos = canvas.point(
-                viewport,
-                diagram.node(node).position + egui::vec2(210.0, 384.0),
-            );
-            click_at(&ctx, &mut canvas, &mut diagram, pos);
-            assert!(diagram.selected == Some(Selection::Cable(cable)));
-        }
-    }
-    #[test]
-    fn knob_and_output_drags_connect_through_the_same_input() {
+    fn connector_plate_jacks_connect_in_either_direction() {
         let ctx = egui::Context::default();
         let mut canvas = Canvas::default();
         let mut diagram = modulation_study();
@@ -1269,22 +1658,16 @@ mod tests {
         let mapping = Endpoint { node: 1, port: 0 };
         let phase = Endpoint { node: 4, port: 1 };
         let envelope = Endpoint { node: 2, port: 0 };
-        let knob = |canvas: &Canvas, diagram: &Diagram, column: f32| {
-            canvas.point(
-                viewport,
-                diagram.node(4).position + egui::vec2(84.0 + column * 82.0, 292.0),
-            )
-        };
-        let pitch_knob = knob(&canvas, &diagram, 0.0);
-        let source = canvas.point(viewport, diagram.node(1).port_position(true, 0));
+        let pitch_jack = jack(&canvas, viewport, &diagram, pitch, false);
+        let source = jack(&canvas, viewport, &diagram, mapping, true);
         let fixed = canvas.point(viewport, diagram.node(0).position);
         let original_pitch = oscillator_preview(&diagram, 4).pitch;
         drag_at(
             &ctx,
             &mut canvas,
             &mut diagram,
-            pitch_knob,
-            source - pitch_knob,
+            pitch_jack,
+            source - pitch_jack,
         );
         assert_eq!(diagram.graph.cables.len(), 6);
         assert!(
@@ -1300,9 +1683,9 @@ mod tests {
         );
         assert!((oscillator_preview(&diagram, 4).pitch - original_pitch).abs() < f32::EPSILON);
 
-        let phase_knob = knob(&canvas, &diagram, 1.0);
-        let source = canvas.point(viewport, diagram.node(2).port_position(true, 0));
-        drag_at(&ctx, &mut canvas, &mut diagram, source, phase_knob - source);
+        let phase_jack = jack(&canvas, viewport, &diagram, phase, false);
+        let source = jack(&canvas, viewport, &diagram, envelope, true);
+        drag_at(&ctx, &mut canvas, &mut diagram, source, phase_jack - source);
         assert_eq!(diagram.graph.cables.len(), 6);
         assert!(
             diagram
@@ -1317,8 +1700,20 @@ mod tests {
         let mut canvas = Canvas::default();
         let mut diagram = modulation_study();
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
-        let pitch = canvas.point(viewport, diagram.node(4).position + egui::vec2(84.0, 292.0));
-        let incompatible = canvas.point(viewport, diagram.node(3).port_position(true, 0));
+        let pitch = jack(
+            &canvas,
+            viewport,
+            &diagram,
+            Endpoint { node: 4, port: 0 },
+            false,
+        );
+        let incompatible = jack(
+            &canvas,
+            viewport,
+            &diagram,
+            Endpoint { node: 3, port: 0 },
+            true,
+        );
         drag_at(&ctx, &mut canvas, &mut diagram, pitch, incompatible - pitch);
         assert_eq!(diagram.graph.cables.len(), 5);
         assert!(!canvas.connections.active());
@@ -1356,8 +1751,7 @@ mod tests {
         assert_eq!(diagram.graph.cables.len(), 5);
         assert_eq!(diagram.node(5).title, "Oscillator 2");
         assert!(diagram.selected == Some(Selection::node(5)));
-        let second_knob =
-            canvas.point(viewport, diagram.node(5).position + egui::vec2(50.0, 292.0));
+        let second_knob = knob_position(&ctx, &canvas, viewport, &diagram, 5, (0, 5));
         frame(&ctx, &mut canvas, &mut diagram, vec![]);
         drag_at(
             &ctx,
@@ -1372,7 +1766,7 @@ mod tests {
 
     #[test]
     fn create_and_connect_rejects_mismatches_and_supports_either_direction() {
-        use super::super::model::{ModuleKind, NewPort, SocketId};
+        use super::super::model::{ModuleKind, NewPort};
         let mut diagram = modulation_study();
         let pitch = SocketId {
             endpoint: Endpoint { node: 4, port: 0 },
@@ -1404,7 +1798,8 @@ mod tests {
                         kind: ModuleKind::Lfo,
                         index: 0
                     },
-                    occupied
+                    occupied,
+                    false,
                 )
                 .is_none()
         );
@@ -1412,7 +1807,12 @@ mod tests {
         assert_eq!(diagram.graph.cables.len(), 5);
 
         let prior_cards: Vec<_> = diagram.nodes().map(|node| node.rect()).collect();
-        assert_eq!(diagram.add_connected(pitch, choices[0], occupied), Some(5));
+        assert_eq!(
+            diagram.add_connected(pitch, choices[0], occupied, true),
+            Some(5)
+        );
+        let position = diagram.node(5).position;
+        assert_eq!(position, super::snap_node(position, true));
         assert!(
             prior_cards
                 .iter()
@@ -1428,7 +1828,8 @@ mod tests {
                     kind: ModuleKind::Envelope,
                     index: 0
                 },
-                occupied
+                occupied,
+                false,
             ),
             Some(6)
         );
@@ -1443,8 +1844,8 @@ mod tests {
         let mut diagram = modulation_study();
         let viewport = frame(&ctx, &mut canvas, &mut diagram, vec![]);
         let module = canvas.point(viewport, diagram.node(3).position + egui::vec2(88.0, 292.0));
-        let cable = diagram.cable_points(&diagram.graph.cables[1]);
-        let wire = canvas.point(viewport, cable[0] + (cable[3] - cable[0]) * 0.5);
+        let [start, end] = canvas.cable_ends(viewport, &diagram, &diagram.graph.cables[1]);
+        let wire = start.anchor.lerp(end.anchor, 0.5);
         for (pos, target) in [(module, EditTarget::Node(3)), (wire, EditTarget::Cable(1))] {
             for pressed in [true, false] {
                 frame(

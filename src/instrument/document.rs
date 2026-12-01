@@ -7,13 +7,16 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 pub(crate) const FORMAT: &str = "madsynth.instrument";
-pub(crate) const VERSION: u32 = 15;
+pub(crate) const VERSION: u32 = 16;
+const UNIDENTIFIED_VERSION: u32 = 15;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct InstrumentFile {
     pub(crate) format: String,
     pub(crate) version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) id: Option<uuid::Uuid>,
     pub(crate) voices: u8,
     pub(crate) keyboard: KeyboardLayout,
     pub(crate) modules: Vec<ModuleRecord>,
@@ -129,7 +132,8 @@ impl InstrumentFile {
     fn validate_graph(&self) -> Result<VoiceCount> {
         ensure!(self.format == FORMAT, "Invalid MadSynth instrument format");
         ensure!(
-            self.version == VERSION,
+            (self.version == VERSION && self.id.is_some_and(|id| !id.is_nil()))
+                || (self.version == UNIDENTIFIED_VERSION && self.id.is_none()),
             "Unsupported instrument version {} (expected {VERSION})",
             self.version
         );
@@ -193,24 +197,32 @@ impl InstrumentFile {
                 || targets.insert(cable.target),
             "The same input has multiple connections"
         );
-        match (
-            target.preview.kind().initial_amount(cable.target.port),
+        validate_amount(
+            target
+                .preview
+                .kind()
+                .initial_amount(cable.target.port)
+                .as_ref(),
             cable.amount,
-        ) {
-            (Some(schema), Some(value)) => {
-                ensure!(
-                    (-schema.maximum..=schema.maximum).contains(&value),
-                    "Connection amount out of range"
-                );
-            }
-            (None, None) => {}
-            _ => anyhow::bail!("Unexpected or missing connection amount"),
-        }
-        Ok(())
+        )
     }
 }
 
-fn validate_settings(preview: ModuleSettings) -> Result<()> {
+pub(super) fn validate_amount(schema: Option<&super::Amount>, value: Option<f32>) -> Result<()> {
+    match (schema, value) {
+        (Some(schema), Some(value)) => {
+            ensure!(
+                (-schema.maximum..=schema.maximum).contains(&value),
+                "Connection amount out of range"
+            );
+        }
+        (None, None) => {}
+        _ => anyhow::bail!("Unexpected or missing connection amount"),
+    }
+    Ok(())
+}
+
+pub(super) fn validate_settings(preview: ModuleSettings) -> Result<()> {
     // The sketch stores knob positions in 0–1; the graph owns the unit conversions.
     let controls: &[f32] = match &preview {
         ModuleSettings::Envelope(value) => {

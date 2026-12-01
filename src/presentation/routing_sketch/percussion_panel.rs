@@ -7,18 +7,15 @@ use crate::{
 };
 use eframe::egui;
 
-const KNOB_TOP: f32 = 140.0;
-
 pub(super) fn show(ui: &mut egui::Ui, surface: &ControlSurface<'_>, settings: &mut Settings) {
     for (column, (mode, label)) in (0_u16..).zip(
         Mode::ALL
             .into_iter()
             .zip(["A SINE", "B FM", "C PAIR", "D HIT", "E FM+N", "F NOISE"]),
     ) {
-        let rect = surface.area(16.0 + f32::from(column) * 68.0, 72.0, 64.0, 28.0);
         if surface.choice(
             ui,
-            surface.choice_slot(rect, column, 6),
+            surface.choice_slot(column, 6),
             label,
             settings.mode == mode,
             Parameter::PercussionMode(mode),
@@ -27,10 +24,9 @@ pub(super) fn show(ui: &mut egui::Ui, surface: &ControlSurface<'_>, settings: &m
         }
     }
     for (column, direction) in (0_u16..).zip(Direction::ALL) {
-        let rect = surface.area(16.0 + f32::from(column) * 136.0, 105.0, 132.0, 26.0);
         if surface.choice(
             ui,
-            surface.secondary_choice_slot(rect, column, 3),
+            surface.secondary_choice_slot(column, 3),
             direction.label(),
             settings.direction == direction && settings.mode != Mode::Dynamic,
             Parameter::PercussionSweep(direction),
@@ -73,7 +69,6 @@ pub(super) fn show(ui: &mut egui::Ui, surface: &ControlSurface<'_>, settings: &m
             &mut settings.sweep_time,
         ]))
     {
-        let rect = surface.area(20.0 + f32::from(column) * 100.0, KNOB_TOP, 96.0, 112.0);
         Knob {
             parameter,
             label,
@@ -81,6 +76,6 @@ pub(super) fn show(ui: &mut egui::Ui, surface: &ControlSurface<'_>, settings: &m
             default,
             modulation: 0.0,
         }
-        .show(ui, surface, surface.knob_slot(rect, column, 4), value);
+        .show(ui, surface, surface.knob_slot(column, 4), value);
     }
 }

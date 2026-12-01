@@ -3,7 +3,7 @@
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
 use crate::presentation::{
-    components::{ControlDensity, ControlSurface, PanelBody, PanelSlots, panel_material},
+    components::{ControlSurface, PanelBody, PanelSlots, panel_material},
     theme::{self, DeviceTheme, Finish},
 };
 
@@ -15,7 +15,6 @@ use super::{
     routing_switch_panel,
 };
 
-const DENSITY: ControlDensity = ControlDensity::Compact;
 const SECTION_HEADER: f32 = 28.0;
 const SCALE: f32 = PanelSlots::CONTROL_SCALE;
 const TEXT_INSET: f32 = PanelSlots::INSET;
@@ -177,13 +176,10 @@ impl Faceplate {
                         painter.circle_filled(grip + egui::vec2(0.0, y), 1.25, device.accent);
                     }
                 }
-                // The patch and faceplate place the same module controls inside different surfaces.
                 let surface = ControlSurface {
                     painter,
-                    rect: bounds,
-                    scale: SCALE,
+                    slots,
                     device: &module_theme,
-                    density: DENSITY,
                 };
                 module_controls::show(ui, &surface, diagram, control.module, false);
             }
@@ -349,10 +345,8 @@ mod tests {
         super::PanelSlots::new(bounds).primary().center_top()
             + egui::vec2(
                 ((f32::from(column) + 0.5) / f32::from(count) - 0.5) * bounds.width(),
-                super::DENSITY.knob_center_y() * SCALE
-                    + (super::PanelSlots::new(bounds).primary().height()
-                        - super::ControlDensity::COMPACT_KNOB_HEIGHT * SCALE)
-                        / 2.0,
+                64.0 * SCALE
+                    + (super::PanelSlots::new(bounds).primary().height() - 122.0 * SCALE) / 2.0,
             )
     }
 

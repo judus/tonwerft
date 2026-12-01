@@ -115,7 +115,7 @@ fn check_header_centerline(output: &FullOutput) -> anyhow::Result<egui::Rect> {
         })
         .context("Missing instrument frame")?;
     let buttons = header_buttons(output, bar);
-    assert_eq!(buttons.len(), 3);
+    assert_eq!(buttons.len(), 5);
     let center = bar.center().y;
     assert!((title_center.y - center).abs() <= 0.5);
     assert!(
@@ -194,7 +194,7 @@ fn only_the_keyboard_button_changes_the_target_without_retinting_the_headers() -
     assert_eq!(playback.keyboard, Some(first));
     let bass_bar = header_bar(&before, "BASS")?;
     let sequence_bar = header_bar(&before, "SEQUENCE")?;
-    assert_eq!(header_buttons(&before, sequence_bar.rect).len(), 2);
+    assert_eq!(header_buttons(&before, sequence_bar.rect).len(), 4);
     let bass_title = label_position(&before, "BASS").context("Missing bass header title")?;
     click(&mut rack, &context, bass_title);
     assert_eq!(rack.session.selected, Some(first));
@@ -204,7 +204,7 @@ fn only_the_keyboard_button_changes_the_target_without_retinting_the_headers() -
     assert!(!rack.collapsed_devices.contains(&bass));
 
     let buttons = header_buttons(&before, bass_bar.rect);
-    let [keyboard, _, _] = buttons.as_slice() else {
+    let [.., keyboard, _, _] = buttons.as_slice() else {
         anyhow::bail!("Missing keyboard target button");
     };
     click(&mut rack, &context, keyboard.center());
@@ -272,14 +272,198 @@ fn the_collapsed_keyboard_keeps_computer_key_releases_and_routing() -> anyhow::R
 }
 
 #[test]
+fn editor_uses_the_rack_keybed_and_keeps_the_draft_as_its_target() -> anyhow::Result<()> {
+    use super::{DRAFT_DEVICE, Edge, Note, NoteSource};
+
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut rack = Rack::default();
+    let (in_rack, _) = render(&mut rack, &context, Vec::new());
+    let rack_keyboard = header_bar(&in_rack, "KEYBOARD · 2-XM")?.rect;
+    let upper_c = label_position(&in_rack, "C5").context("Missing the third octave in the rack")?;
+
+    rack.session.edit(0);
+    let (editing, playing) = render(
+        &mut rack,
+        &context,
+        vec![Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    assert_eq!(
+        header_bar(&editing, "KEYBOARD · INSTRUMENT DRAFT")?.rect,
+        rack_keyboard
+    );
+    assert_eq!(label_position(&editing, "C5"), Some(upper_c));
+    assert_eq!(playing.keyboard, Some(DRAFT_DEVICE));
+    assert_eq!(
+        playing.notes,
+        [(
+            NoteSource::Keys,
+            Edge::press(Note::new(60).map_err(anyhow::Error::msg)?)
+        )],
+    );
+    Ok(())
+}
+
+#[test]
+fn editor_toolbar_switches_views_and_keeps_the_unsaved_changes_prompt() -> anyhow::Result<()> {
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut rack = Rack::default();
+    rack.session.edit(0);
+    let (modules, _) = render(&mut rack, &context, Vec::new());
+    let toolbar = header_bar(&modules, "2-XM")?.rect;
+    let buttons = header_buttons(&modules, toolbar);
+    let [toggle, _save, close] = buttons.as_slice() else {
+        anyhow::bail!("Missing editor toolbar icons");
+    };
+    assert!(label_position(&modules, "Module").is_some());
+    assert!(label_position(&modules, "Note value").is_none());
+    let canvas_hint = "Wheel to zoom · middle-drag to pan · drag empty space to select";
+    assert!(label_position(&modules, canvas_hint).is_some());
+
+    click(&mut rack, &context, toggle.center());
+    let (front_panel, _) = render(&mut rack, &context, Vec::new());
+    assert!(label_position(&front_panel, "Layer 1").is_some());
+    assert!(label_position(&front_panel, canvas_hint).is_none());
+    assert!(label_position(&front_panel, "Module").is_some());
+    let editor = rack
+        .session
+        .editor
+        .as_mut()
+        .context("Missing instrument draft")?;
+    editor.diagram.appearance.label = Some("Draft Label".into());
+    click(&mut rack, &context, close.center());
+    let (prompt, _) = render(&mut rack, &context, Vec::new());
+    assert!(label_position(&prompt, "Discard unsaved instrument changes?").is_some());
+
+    let keep = label_position(&prompt, "Keep Editing").context("Missing Keep Editing action")?;
+    click(&mut rack, &context, keep);
+    assert!(rack.editing());
+    assert!(!rack.confirm_discard);
+    Ok(())
+}
+
+#[test]
+fn editor_shows_selected_cable_amount_in_the_inspector() -> anyhow::Result<()> {
+    use super::super::model::Selection;
+
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut rack = Rack::default();
+    rack.session.edit(0);
+    let editor = rack
+        .session
+        .editor
+        .as_mut()
+        .context("Missing instrument draft")?;
+    let cable = editor
+        .diagram
+        .graph
+        .cables
+        .iter()
+        .position(|cable| cable.amount.is_some())
+        .context("Missing a modulation cable in 2-XM")?;
+    editor.diagram.selected = Some(Selection::Cable(cable));
+
+    let (view, _) = render(&mut rack, &context, Vec::new());
+    assert!(label_position(&view, "Instrument").is_some());
+    assert!(label_position(&view, "Cable").is_some());
+    assert!(label_position(&view, "Cable amount").is_some());
+    assert!(label_position(&view, "Note value").is_none());
+    Ok(())
+}
+
+#[test]
+fn clicking_the_patch_display_browses_and_loads_the_instruments_factory_patch() -> anyhow::Result<()>
+{
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut rack = Rack::default();
+    let directory = tempfile::tempdir()?;
+    rack.session.patch_library = super::patch_library::Library::at(directory.path());
+    let (output, _) = render(&mut rack, &context, Vec::new());
+    let display =
+        label_position(&output, "PATCH  Instrument defaults").context("Missing patch display")?;
+    click(&mut rack, &context, display);
+    let (browser, _) = render(&mut rack, &context, Vec::new());
+    assert!(label_position(&browser, "Factory").is_some());
+    assert!(label_position(&browser, "User").is_some());
+    let pad = label_position(&browser, "Warm Pad").context("Missing factory patch")?;
+    click(&mut rack, &context, pad);
+    let (loaded, _) = render(&mut rack, &context, Vec::new());
+    assert!(label_position(&loaded, "PATCH  Warm Pad").is_some());
+    Ok(())
+}
+
+#[test]
+fn patch_strip_renames_inline_and_resets_to_the_authored_sound() -> anyhow::Result<()> {
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut rack = Rack::default();
+    let directory = tempfile::tempdir()?;
+    rack.session.patch_library = super::patch_library::Library::at(directory.path());
+    rack.session.devices[0].diagram.graph.voices =
+        crate::playback::VoiceCount::new(3).map_err(anyhow::Error::msg)?;
+    rack.session.create_user_patch(0, "Lead")?;
+    let (output, _) = render(&mut rack, &context, Vec::new());
+    let header = header_bar(&output, "2-XM")?.rect;
+    let buttons = header_buttons(&output, header);
+    let [rename, reset, ..] = buttons.as_slice() else {
+        anyhow::bail!("Missing patch strip buttons");
+    };
+    click(&mut rack, &context, rename.center());
+    render(&mut rack, &context, vec![Event::Text("Glass Keys".into())]);
+    render(
+        &mut rack,
+        &context,
+        vec![Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    let (renamed, _) = render(&mut rack, &context, Vec::new());
+    let display = label_position(&renamed, "PATCH  Glass Keys").context("Missing renamed patch")?;
+    click(&mut rack, &context, display);
+    let (browser, _) = render(&mut rack, &context, Vec::new());
+    assert!(label_position(&browser, "Glass Keys").is_some());
+    click(&mut rack, &context, display);
+
+    click(&mut rack, &context, reset.center());
+    assert!(rack.session.devices[0].patch.is_none());
+    assert!(rack.session.devices[0].diagram.graph == rack.session.instruments[0].diagram.graph);
+    Ok(())
+}
+
+#[test]
 fn rack_header_power_and_settings_menu_control_the_instrument() -> anyhow::Result<()> {
     let context = egui::Context::default();
     theme::configure(&context);
     let mut rack = Rack::default();
+    let directory = tempfile::tempdir()?;
+    rack.session.devices[0].diagram.graph.voices =
+        crate::playback::VoiceCount::new(3).map_err(anyhow::Error::msg)?;
+    rack.session.patch_library = super::patch_library::Library::at(directory.path());
+    rack.session.create_user_patch(0, "Lead")?;
     let (expanded, _) = render(&mut rack, &context, Vec::new());
     let header = check_header_centerline(&expanded)?;
+    let patch_name = label_position(&expanded, "PATCH  Lead").context("Missing patch readout")?;
+    let screen = Finish::default().device().screen;
+    assert!(expanded.shapes.iter().any(|shape| matches!(
+        &shape.shape,
+        Shape::Rect(rect) if rect.fill == screen && rect.rect.contains(patch_name)
+            && header.contains_rect(rect.rect)
+    )));
     let buttons = header_buttons(&expanded, header);
-    let [_, power, settings] = buttons.as_slice() else {
+    let [.., power, settings] = buttons.as_slice() else {
         anyhow::bail!("Missing power and settings buttons");
     };
 
@@ -289,9 +473,14 @@ fn rack_header_power_and_settings_menu_control_the_instrument() -> anyhow::Resul
 
     click(&mut rack, &context, settings.center());
     let (menu, _) = render(&mut rack, &context, Vec::new());
+    for label in ["Open Patch File…", "Save Patch", "Save Patch As…"] {
+        assert!(label_position(&menu, label).is_some());
+    }
     let collapse = label_position(&menu, "Collapse Instrument").context("Missing menu collapse")?;
     click(&mut rack, &context, collapse);
     assert!(rack.collapsed_devices.contains(&rack.session.devices[0].id));
+    let (collapsed, _) = render(&mut rack, &context, Vec::new());
+    assert!(label_position(&collapsed, "PATCH  Lead").is_some());
 
     click(&mut rack, &context, settings.center());
     let (menu, _) = render(&mut rack, &context, Vec::new());

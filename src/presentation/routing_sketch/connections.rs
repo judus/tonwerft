@@ -1,19 +1,43 @@
 //! Cable gestures, socket feedback and endpoint picking for the routing canvas.
 
-use super::model::{Diagram, NewPort, SocketId, cable_curve};
+use super::{
+    canvas_geometry::{CableEnd, CanvasGeometry},
+    model::{Diagram, NewPort, SocketId},
+};
 use crate::presentation::{components::button, theme};
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Pos2, Rect, Sense, Stroke, Vec2};
 
 #[derive(Clone, Copy)]
 pub(super) struct Socket {
     pub(super) id: SocketId,
     pub(super) center: Pos2,
-    pub(super) knob: bool,
+    pub(super) plate_edge: Pos2,
 }
 
 impl Socket {
+    pub(super) fn jack_center(edge: Pos2, output: bool, zoom: f32) -> Pos2 {
+        let inset = if output { -15.0 } else { 15.0 };
+        edge + egui::vec2(inset * zoom, 0.0)
+    }
+
     fn hit_rect(self, zoom: f32) -> Rect {
         Rect::from_center_size(self.center, Vec2::splat((18.0 * zoom).clamp(12.0, 22.0)))
+    }
+
+    fn widget_id(self, ui: &egui::Ui) -> egui::Id {
+        ui.scope_id().with(("cable-socket", self.id))
+    }
+
+    pub(super) fn under_pointer(sockets: &[Self], zoom: f32, pos: Pos2) -> Option<Self> {
+        sockets
+            .iter()
+            .copied()
+            .filter(|socket| socket.hit_rect(zoom).contains(pos))
+            .min_by(|a, b| {
+                a.center
+                    .distance_sq(pos)
+                    .total_cmp(&b.center.distance_sq(pos))
+            })
     }
 }
 
@@ -31,7 +55,7 @@ enum PickerChoice {
 #[derive(Default)]
 pub(super) struct Connections {
     drag: Option<Socket>,
-    picker: Option<Socket>,
+    picker: Option<(SocketId, Pos2)>,
 }
 
 impl Connections {
@@ -39,103 +63,98 @@ impl Connections {
         self.drag.is_some() || self.picker.is_some()
     }
 
-    pub(super) fn show(
+    pub(super) fn update(
         &mut self,
-        ui: &mut egui::Ui,
-        painter: &egui::Painter,
-        zoom: f32,
-        sockets: &[Socket],
-        card_rects: &[Rect],
+        ui: &egui::Ui,
+        sockets: &[Vec<Socket>],
+        hovered: Option<Socket>,
+        cursor: Option<Pos2>,
+        over_card: bool,
         diagram: &mut Diagram,
-    ) -> Option<SpawnRequest> {
+    ) {
         if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
             self.drag = None;
             self.picker = None;
-            return None;
+            return;
         }
-        let clip = ui.clip_rect();
-        let cursor = ui.input(|input| input.pointer.interact_pos());
-        let hovered = cursor
-            .filter(|&pos| clip.contains(pos))
-            .and_then(|pos| Self::under_pointer(sockets, zoom, pos));
-        for &socket in sockets {
-            let response = ui.interact(
-                socket.hit_rect(zoom),
-                ui.scope_id().with(("cable-socket", socket.id, socket.knob)),
-                Sense::click_and_drag(),
-            );
+        for &socket in sockets.iter().flatten() {
+            let Some(response) = ui.ctx().read_response(socket.widget_id(ui)) else {
+                continue;
+            };
             if response.drag_started_by(egui::PointerButton::Primary) {
                 self.drag = Some(socket);
                 self.picker = None;
             }
             if response.drag_stopped_by(egui::PointerButton::Primary)
                 && let Some(origin) = self.drag.take()
-                && let Some(pos) = cursor.filter(|&pos| clip.contains(pos))
+                && let Some(pos) = cursor
             {
                 if let Some(target) = hovered {
                     diagram.connect(origin.id, target.id);
-                } else if !card_rects.iter().any(|rect| rect.contains(pos)) {
-                    self.picker = Some(Socket {
-                        center: pos,
-                        ..origin
-                    });
+                } else if !over_card {
+                    self.picker = Some((origin.id, pos));
                 }
             }
             if response.clicked() {
-                self.picker = Some(socket);
+                self.picker = Some((socket.id, socket.center));
             }
-            response
-                .on_hover_cursor(egui::CursorIcon::Crosshair)
-                .on_hover_text(format!(
-                    "{}\nDrag to connect or click to pick",
-                    diagram.socket_name(socket.id)
-                ));
         }
         if !ui.input(|input| input.pointer.primary_down()) {
             self.drag = None;
         }
-        Self::paint(painter, zoom, sockets, diagram, self.drag, hovered, cursor);
-        self.show_picker(ui, diagram)
     }
 
-    fn under_pointer(sockets: &[Socket], zoom: f32, pos: Pos2) -> Option<Socket> {
-        sockets
-            .iter()
-            .copied()
-            .filter(|socket| socket.hit_rect(zoom).contains(pos))
-            .min_by(|a, b| {
-                a.center
-                    .distance_sq(pos)
-                    .total_cmp(&b.center.distance_sq(pos))
-            })
+    pub(super) fn paint_drag(
+        &self,
+        painter: &egui::Painter,
+        geometry: CanvasGeometry,
+        card_bounds: impl Fn(usize) -> Rect,
+        cursor: Pos2,
+        hovered: Option<Socket>,
+        diagram: &Diagram,
+    ) {
+        let Some(origin) = self.drag else { return };
+        let target = hovered.filter(|target| diagram.compatible(origin.id, target.id));
+        let attached = |socket: Socket| CableEnd {
+            anchor: socket.plate_edge,
+            card: card_bounds(socket.id.endpoint.node),
+        };
+        let free = CableEnd {
+            anchor: cursor,
+            card: Rect::from_min_max(cursor, cursor),
+        };
+        let origin_end = attached(origin);
+        let target_end = target.map_or(free, attached);
+        let (start, end) = if origin.id.output {
+            (origin_end, target_end)
+        } else {
+            (target_end, origin_end)
+        };
+        geometry
+            .cable(start, end)
+            .paint(painter, drag_stroke(diagram, origin));
     }
 
-    fn paint(
+    pub(super) fn show_sockets(
+        &self,
+        ui: &egui::Ui,
         painter: &egui::Painter,
         zoom: f32,
         sockets: &[Socket],
         diagram: &Diagram,
-        drag: Option<Socket>,
         hovered: Option<Socket>,
-        cursor: Option<Pos2>,
     ) {
-        if let (Some(origin), Some(pos)) = (drag, cursor) {
-            let end = hovered
-                .filter(|target| diagram.compatible(origin.id, target.id))
-                .map_or(pos, |target| target.center);
-            let points = if origin.id.output {
-                cable_curve(origin.center, end)
-            } else {
-                cable_curve(end, origin.center)
-            };
-            painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
-                points,
-                false,
-                Color32::TRANSPARENT,
-                Stroke::new(2.5, diagram.socket_color(origin.id)),
+        for &socket in sockets {
+            ui.interact(
+                socket.hit_rect(zoom).intersect(painter.clip_rect()),
+                socket.widget_id(ui),
+                Sense::click_and_drag(),
+            )
+            .on_hover_cursor(egui::CursorIcon::Crosshair)
+            .on_hover_text(format!(
+                "{}\nDrag to connect or click to pick",
+                diagram.socket_name(socket.id)
             ));
-        }
-        for socket in sockets {
             let linked = if socket.id.output {
                 diagram
                     .graph
@@ -145,53 +164,67 @@ impl Connections {
             } else {
                 diagram.incoming(socket.id.endpoint).is_some()
             };
-            let compatible = drag.is_some_and(|origin| diagram.compatible(origin.id, socket.id));
-            let is_hovered =
-                hovered.is_some_and(|other| other.id == socket.id && other.knob == socket.knob);
+            let compatible = self
+                .drag
+                .is_some_and(|origin| diagram.compatible(origin.id, socket.id));
+            let is_hovered = hovered.is_some_and(|other| other.id == socket.id);
             let color = diagram.socket_color(socket.id);
-            let radius = (5.0 * zoom).clamp(3.5, 7.0);
+            let radius = (5.5 * zoom).min(7.0);
+            let ring_width = (radius * 0.35).min(1.25);
             if compatible || is_hovered {
                 painter.circle_stroke(socket.center, radius + 2.7, Stroke::new(1.2, color));
             }
-            let ring = if drag.is_some() && !compatible && !is_hovered {
+            if let Some(origin) = self.drag
+                && (origin.id == socket.id || (compatible && is_hovered))
+            {
+                painter.line_segment(
+                    [socket.plate_edge, socket.center],
+                    drag_stroke(diagram, origin),
+                );
+            }
+            let ring = if self.drag.is_some() && !compatible && !is_hovered {
                 color.gamma_multiply(0.55)
             } else {
                 color
             };
             painter.circle_filled(socket.center, radius, theme::CANVAS);
-            painter.circle_stroke(socket.center, radius - 0.6, Stroke::new(1.25, ring));
+            painter.circle_stroke(
+                socket.center,
+                radius - ring_width * 0.5,
+                Stroke::new(ring_width, ring),
+            );
             if linked {
                 painter.circle_filled(socket.center, radius * 0.4, ring);
             }
         }
     }
 
-    fn show_picker(&mut self, ui: &egui::Ui, diagram: &mut Diagram) -> Option<SpawnRequest> {
-        let origin = self.picker?;
+    pub(super) fn show_picker(
+        &mut self,
+        ui: &egui::Ui,
+        diagram: &mut Diagram,
+    ) -> Option<SpawnRequest> {
+        let (origin, at) = self.picker?;
         let mut open = true;
         let choice = egui::Popup::new(
             ui.scope_id().with("compatible-ports"),
             ui.ctx().clone(),
-            origin.center,
+            at,
             ui.layer_id(),
         )
         .open_bool(&mut open)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| Self::picker_contents(ui, diagram, origin.id))
+        .show(|ui| Self::picker_contents(ui, diagram, origin))
         .and_then(|response| response.inner);
         if !open || choice.is_some() {
             self.picker = None;
         }
         match choice {
             Some(PickerChoice::Existing(choice)) => {
-                diagram.connect(origin.id, choice);
+                diagram.connect(origin, choice);
                 None
             }
-            Some(PickerChoice::New(port)) => Some(SpawnRequest {
-                origin: origin.id,
-                port,
-                at: origin.center,
-            }),
+            Some(PickerChoice::New(port)) => Some(SpawnRequest { origin, port, at }),
             None => None,
         }
     }
@@ -271,4 +304,8 @@ impl Connections {
                 .clicked()
         })
     }
+}
+
+fn drag_stroke(diagram: &Diagram, origin: Socket) -> Stroke {
+    Stroke::new(2.5, diagram.socket_color(origin.id))
 }

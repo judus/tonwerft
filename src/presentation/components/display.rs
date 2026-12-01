@@ -12,14 +12,8 @@ pub(in crate::presentation) fn readout(
     size: f32,
     scale: f32,
 ) {
-    painter.rect_filled(frame, theme::DISPLAY_RADIUS, device.screen);
-    painter.rect_stroke(
-        frame,
-        theme::DISPLAY_RADIUS,
-        Stroke::new(1.0, theme::DISPLAY_BORDER),
-        StrokeKind::Inside,
-    );
-    let color = theme::MODULATION.lerp_to_gamma(theme::TEXT, 0.25);
+    paint_readout_frame(painter, frame, device);
+    let color = readout_color();
     let mut label = painter.layout_no_wrap(text.to_owned(), FontId::monospace(size), color);
     let available = frame.width() - 6.0 * scale;
     if label.size().x > available {
@@ -27,6 +21,69 @@ pub(in crate::presentation) fn readout(
         label = painter.layout_no_wrap(text.to_owned(), FontId::monospace(fit), color);
     }
     painter.galley(frame.center() - label.size() * 0.5, label, color);
+}
+
+pub(in crate::presentation) fn labeled_readout(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    device: &DeviceTheme,
+    caption: &str,
+    value: &str,
+) -> egui::Response {
+    let (frame, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let response = response.accessible_name(format!("{caption}: {value}"));
+    if !ui.is_rect_visible(frame) {
+        return response;
+    }
+    let painter = ui.painter();
+    paint_readout_frame(painter, frame, device);
+    let contents = Rect::from_min_max(
+        frame.min + egui::vec2(8.0, 0.0),
+        frame.max - egui::vec2(24.0, 0.0),
+    );
+    let arrow = frame.right_center() - egui::vec2(12.0, 0.0);
+    painter.add(egui::Shape::line(
+        [(-3.5, -1.5), (0.0, 2.0), (3.5, -1.5)]
+            .map(|(x, y)| arrow + egui::vec2(x, y))
+            .into(),
+        Stroke::new(1.3, readout_color()),
+    ));
+    let color = readout_color();
+    let mut label = egui::text::LayoutJob::default();
+    label.append(
+        &format!("{caption}  "),
+        0.0,
+        egui::TextFormat::simple(FontId::monospace(10.0), theme::MUTED),
+    );
+    label.append(
+        value,
+        0.0,
+        egui::TextFormat::simple(FontId::monospace(12.0), color),
+    );
+    label.wrap.max_width = contents.width().max(0.0);
+    label.wrap.max_rows = 1;
+    label.wrap.break_anywhere = true;
+    let label = painter.layout_job(label);
+    painter.galley(
+        contents.left_center() - egui::vec2(0.0, label.size().y * 0.5),
+        label,
+        color,
+    );
+    response
+}
+
+fn paint_readout_frame(painter: &egui::Painter, frame: Rect, device: &DeviceTheme) {
+    painter.rect_filled(frame, theme::DISPLAY_RADIUS, device.screen);
+    painter.rect_stroke(
+        frame,
+        theme::DISPLAY_RADIUS,
+        Stroke::new(1.0, theme::DISPLAY_BORDER),
+        StrokeKind::Inside,
+    );
+}
+
+fn readout_color() -> egui::Color32 {
+    theme::MODULATION.lerp_to_gamma(theme::TEXT, 0.25)
 }
 
 /// Recessed display frame with a plot area and shared captions.

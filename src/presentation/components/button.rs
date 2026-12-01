@@ -13,7 +13,7 @@ pub(in crate::presentation) struct RubberButton<'a> {
     selected: bool,
 }
 
-impl<'a> RubberButton<'a> {
+impl RubberButton<'_> {
     pub(in crate::presentation) fn small(mut self) -> Self {
         self.native = self.native.small();
         self
@@ -27,11 +27,6 @@ impl<'a> RubberButton<'a> {
     pub(in crate::presentation) fn selected(mut self, selected: bool) -> Self {
         self.native = self.native.selected(selected);
         self.selected = selected;
-        self
-    }
-
-    pub(super) fn right_text(mut self, label: impl IntoAtoms<'a>) -> Self {
-        self.native = self.native.right_text(label);
         self
     }
 }
@@ -104,8 +99,14 @@ pub(in crate::presentation) enum ButtonIcon {
     Keyboard,
     Power,
     Settings,
+    Pencil,
+    Reset,
     Play,
     Stop,
+    Save,
+    Close,
+    ModuleGraph,
+    FrontPanel,
 }
 
 pub(in crate::presentation) fn icon_button(icon: ButtonIcon) -> RubberButton<'static> {
@@ -151,6 +152,39 @@ pub(in crate::presentation) fn icon_button(icon: ButtonIcon) -> RubberButton<'st
                 painter.add(Shape::closed_line(points, Stroke::new(1.2, color)));
                 painter.circle_stroke(center, 2.0, Stroke::new(1.2, color));
             }
+            ButtonIcon::Pencil => {
+                let points = [
+                    (-6.0, 6.0),
+                    (-4.9, 1.8),
+                    (3.7, -6.8),
+                    (6.8, -3.7),
+                    (-1.8, 4.9),
+                ]
+                .map(|(x, y)| center + egui::vec2(x, y));
+                painter.add(Shape::closed_line(points.into(), stroke));
+                painter.line_segment(
+                    [
+                        center + egui::vec2(1.6, -4.7),
+                        center + egui::vec2(4.7, -1.6),
+                    ],
+                    stroke,
+                );
+            }
+            ButtonIcon::Reset => {
+                let points = (0_u16..=20)
+                    .map(|step| {
+                        let angle = -2.55 + f32::from(step) * 5.1 / 20.0;
+                        center + Vec2::angled(angle) * 5.5
+                    })
+                    .collect();
+                painter.add(Shape::line(points, stroke));
+                painter.add(Shape::line(
+                    [(-1.0, -3.0), (-5.0, -3.0), (-5.0, -7.0)]
+                        .map(|(x, y)| center + egui::vec2(x, y))
+                        .into(),
+                    stroke,
+                ));
+            }
             ButtonIcon::Play => {
                 painter.add(Shape::convex_polygon(
                     vec![
@@ -165,8 +199,62 @@ pub(in crate::presentation) fn icon_button(icon: ButtonIcon) -> RubberButton<'st
             ButtonIcon::Stop => {
                 painter.rect_filled(Rect::from_center_size(center, Vec2::splat(9.0)), 1, color);
             }
+            icon @ (ButtonIcon::Save
+            | ButtonIcon::Close
+            | ButtonIcon::ModuleGraph
+            | ButtonIcon::FrontPanel) => {
+                paint_editor_icon(painter, center, stroke, icon);
+            }
         }
     }))
+}
+
+fn paint_editor_icon(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    stroke: Stroke,
+    icon: ButtonIcon,
+) {
+    let at = |x, y| center + egui::vec2(x, y);
+    let bounds = |left, top, right, bottom| Rect::from_min_max(at(left, top), at(right, bottom));
+    match icon {
+        ButtonIcon::Save => {
+            painter.add(Shape::closed_line(
+                vec![
+                    at(-6.5, -6.5),
+                    at(3.6, -6.5),
+                    at(6.5, -3.6),
+                    at(6.5, 6.5),
+                    at(-6.5, 6.5),
+                ],
+                stroke,
+            ));
+            painter.rect_stroke(bounds(-3.6, 0.3, 3.6, 6.4), 0, stroke, StrokeKind::Inside);
+            painter.line_segment([at(0.0, -6.0), at(0.0, -2.8)], stroke);
+        }
+        ButtonIcon::Close => {
+            painter.line_segment([at(-4.8, -4.8), at(4.8, 4.8)], stroke);
+            painter.line_segment([at(-4.8, 4.8), at(4.8, -4.8)], stroke);
+        }
+        ButtonIcon::ModuleGraph => {
+            painter.rect_stroke(
+                bounds(-7.0, -6.0, -1.0, -0.5),
+                1,
+                stroke,
+                StrokeKind::Inside,
+            );
+            painter.rect_stroke(bounds(1.0, 0.5, 7.0, 6.0), 1, stroke, StrokeKind::Inside);
+            painter.line_segment([at(-1.0, -2.0), at(1.0, 2.0)], stroke);
+        }
+        ButtonIcon::FrontPanel => {
+            painter.rect_stroke(bounds(-7.0, -5.5, 7.0, 5.5), 1, stroke, StrokeKind::Inside);
+            painter.line_segment([at(-6.0, -2.1), at(6.0, -2.1)], stroke);
+            for x in [-3.5, 0.0, 3.5] {
+                painter.circle_filled(at(x, 1.7), 0.9, stroke.color);
+            }
+        }
+        _ => unreachable!("Only editor icons use this renderer"),
+    }
 }
 
 /// Places the same native button in a zoomed canvas without advancing its layout.

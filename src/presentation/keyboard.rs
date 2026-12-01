@@ -120,18 +120,6 @@ pub(super) struct KeysView {
 }
 
 /// Draws sounding keys and reports ordered mouse clicks and the current pointer note.
-pub(super) fn show(ui: &mut egui::Ui, held: &[u8], polyphonic: bool) -> KeysView {
-    show_keys(
-        ui,
-        held,
-        polyphonic,
-        &OCTAVES[..2],
-        104.0,
-        theme::KEY_LIGHT,
-        theme::ACCENT,
-    )
-}
-
 pub(super) fn show_rack(
     ui: &mut egui::Ui,
     held: &[u8],
@@ -369,16 +357,6 @@ mod tests {
         events: Vec<Event>,
         focused: bool,
     ) -> Option<u8> {
-        key_frame(ctx, keys, events, focused, false)
-    }
-
-    fn key_frame(
-        ctx: &egui::Context,
-        keys: &mut super::ComputerKeys,
-        events: Vec<Event>,
-        focused: bool,
-        rack: bool,
-    ) -> Option<u8> {
         let mut note = None;
         let mut output = ctx.run_ui(
             egui::RawInput {
@@ -392,17 +370,13 @@ mod tests {
             },
             |ui| {
                 let held = keys.held(ui, None);
-                note = if rack {
-                    super::show_rack(
-                        ui,
-                        held,
-                        false,
-                        104.0,
-                        super::theme::Finish::default().device(),
-                    )
-                } else {
-                    super::show(ui, held, false)
-                }
+                note = super::show_rack(
+                    ui,
+                    held,
+                    false,
+                    104.0,
+                    super::theme::Finish::default().device(),
+                )
                 .primary;
             },
         );
@@ -544,10 +518,10 @@ mod tests {
         let mut keys = super::ComputerKeys::default();
         let mut frame = |events| frame(&ctx, &mut keys, events, true);
         assert_eq!(frame(vec![]), None);
-        let black = egui::pos2(100.0, 25.0);
+        let black = egui::pos2(67.0, 25.0);
         assert_eq!(frame(button(black, true)), Some(49));
         assert_eq!(frame(button(black, false)), None);
-        let white = egui::pos2(110.0, 90.0);
+        let white = egui::pos2(96.0, 90.0);
         assert_eq!(frame(button(white, true)), Some(50));
         assert_eq!(frame(button(white, false)), None);
         let outside = egui::pos2(1450.0, 25.0);
@@ -557,7 +531,7 @@ mod tests {
     fn rack_keyboard_plays_white_and_black_keys_in_the_third_octave() {
         let ctx = egui::Context::default();
         let mut keys = super::ComputerKeys::default();
-        let mut frame = |events| key_frame(&ctx, &mut keys, events, true, true);
+        let mut frame = |events| frame(&ctx, &mut keys, events, true);
         assert_eq!(frame(vec![]), None);
         let c_sharp = egui::pos2(1000.0, 25.0);
         assert_eq!(frame(button(c_sharp, true)), Some(73));

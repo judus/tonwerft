@@ -18,6 +18,7 @@ impl From<&Diagram> for InstrumentFile {
         Self {
             format: FORMAT.into(),
             version: VERSION,
+            id: Some(diagram.patch_owner()),
             voices: diagram.graph.voices.get(),
             keyboard: diagram.graph.keyboard,
             panel: diagram.panel.clone(),
@@ -143,6 +144,7 @@ impl InstrumentFile {
             .map(|cable| cable.description)
             .collect();
         Ok(Diagram {
+            instrument_id: self.id,
             appearance: self.appearance,
             graph,
             node_views,

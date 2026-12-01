@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     instrument::controls::{Parameter, SwitchOutput},
-    presentation::components::{ControlDensity, ControlSurface},
+    presentation::components::ControlSurface,
     voice_graph::SWITCH_OUTPUTS,
 };
 
@@ -45,12 +45,15 @@ pub(super) fn show(
     surface: &ControlSurface<'_>,
     diagram: &mut Diagram,
     index: usize,
+    show_disconnected: bool,
 ) {
-    let labels = switch_labels(diagram, index);
-    let amounts: Vec<_> = match surface.density {
-        ControlDensity::Compact => mixer_inputs(diagram, index).collect(),
-        ControlDensity::Standard => Vec::new(),
-    };
+    let mut labels = switch_labels(diagram, index);
+    if show_disconnected {
+        for (label, port) in labels.iter_mut().zip(ModuleKind::RoutingSwitch.ports(true)) {
+            label.get_or_insert_with(|| port.label.to_owned());
+        }
+    }
+    let amounts: Vec<_> = mixer_inputs(diagram, index).collect();
     let ModuleSettings::RoutingSwitch(enabled) = &mut diagram.graph.modules[index] else {
         unreachable!("A routing switch panel requires a routing switch")
     };
@@ -79,7 +82,7 @@ fn show_amounts(
             unreachable!("A control mixer input cable has an amount")
         };
         let text = format!("{:+.0}%", 100.0 * amount.value);
-        let rect = surface.knob_slot(egui::Rect::NOTHING, column, count);
+        let rect = surface.knob_slot(column, count);
         cable_control::show_amount(ui, surface, diagram, index, rect, &label, text);
     }
 }
@@ -138,18 +141,9 @@ fn show_switch(
 ) {
     let count: u16 = labels.iter().map(|label| u16::from(label.is_some())).sum();
     let mut connected_column = 0;
-    for (column, ((output, active), label)) in
-        (0_u16..).zip(SwitchOutput::ALL.into_iter().zip(enabled).zip(labels))
-    {
-        let label = match (surface.density, label) {
-            (_, Some(label)) => label,
-            (ControlDensity::Standard, None) => {
-                ModuleKind::RoutingSwitch.ports(true)[output.index()].label
-            }
-            (ControlDensity::Compact, None) => continue,
-        };
-        let card = surface.area(12.0 + f32::from(column) * 133.0, 72.0, 129.0, 28.0);
-        let rect = surface.choice_slot(card, connected_column, count);
+    for ((output, active), label) in SwitchOutput::ALL.into_iter().zip(enabled).zip(labels) {
+        let Some(label) = label else { continue };
+        let rect = surface.choice_slot(connected_column, count);
         connected_column += 1;
         if surface.choice(
             ui,

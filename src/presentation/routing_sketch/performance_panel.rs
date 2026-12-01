@@ -26,7 +26,7 @@ enum FaderStyle<'a> {
 
 pub(super) fn show(
     ui: &mut egui::Ui,
-    deck: Option<Finish>,
+    finish: Finish,
     voices: &mut VoiceCount,
     wheels: &mut Wheels,
     layout: &mut KeyboardLayout,
@@ -34,41 +34,6 @@ pub(super) fn show(
     held: &[u8],
 ) -> keyboard::KeysView {
     let show_modes = stacked || layout.mode != KeyboardMode::Stack;
-    if let Some(finish) = deck {
-        return show_deck(ui, finish, voices, wheels, layout, show_modes, held);
-    }
-    ui.horizontal(|ui| {
-        if layout.active_pads().is_none() {
-            voice_control(ui, voices, FaderStyle::Inline);
-            voice_mode(ui, layout, None);
-        }
-        if show_modes {
-            ui.separator();
-            mode_buttons(ui, layout, None);
-            if layout.mode == KeyboardMode::Split {
-                split_control(ui, layout);
-                ui.label(format!("Split at {}", keyboard::note_name(layout.split_at)));
-            }
-        }
-    });
-    let pads = layout.active_pads();
-    wheel_controls(ui, wheels, pads.is_none());
-    if let Some(notes) = pads {
-        keyboard::show_pads(ui, notes, held, 104.0, theme::ACCENT)
-    } else {
-        keyboard::show(ui, held, voices.get() > 1)
-    }
-}
-
-fn show_deck(
-    ui: &mut egui::Ui,
-    finish: Finish,
-    voices: &mut VoiceCount,
-    wheels: &mut Wheels,
-    layout: &mut KeyboardLayout,
-    show_modes: bool,
-    held: &[u8],
-) -> keyboard::KeysView {
     let device = finish.device();
     let gaps = rack_panel::GAP;
     let (deck, painter) = ui.allocate_painter(
@@ -88,7 +53,7 @@ fn show_deck(
         let style = FaderStyle::Rack(device);
         let offset = usize::from(!pads);
         if !pads {
-            voice_control(&mut columns[0], voices, style);
+            voice_control(&mut columns[0], voices, device);
         }
         pitch_bend(&mut columns[offset], wheels, style);
         modulation(&mut columns[offset + 1], wheels, style);
@@ -105,7 +70,7 @@ fn show_deck(
         );
         footer_ui.spacing_mut().item_spacing.x = gaps;
         footer_ui.spacing_mut().interact_size.y = VOICE_BUTTON_HEIGHT;
-        voice_mode(&mut footer_ui, layout, Some((footer.width() - gaps) * 0.5));
+        voice_mode(&mut footer_ui, layout, (footer.width() - gaps) * 0.5);
     }
 
     let mut key_bed = inner;
@@ -125,7 +90,7 @@ fn show_deck(
         );
         mode_ui.spacing_mut().item_spacing.y = 3.0;
         mode_ui.spacing_mut().interact_size.y = 18.0;
-        mode_buttons(&mut mode_ui, layout, Some(options.width()));
+        mode_buttons(&mut mode_ui, layout, options.width());
         if layout.mode == KeyboardMode::Split {
             mode_ui.spacing_mut().slider_width = (options.width() - 4.0).max(0.0);
             split_control(&mut mode_ui, layout);
@@ -146,19 +111,11 @@ fn show_deck(
     }
 }
 
-fn voice_control(ui: &mut egui::Ui, voices: &mut VoiceCount, style: FaderStyle<'_>) {
+fn voice_control(ui: &mut egui::Ui, voices: &mut VoiceCount, device: &DeviceTheme) {
     let mut count = voices.get();
-    let label = match style {
-        FaderStyle::Inline => Some(ui.label("Voices").id),
-        FaderStyle::Rack(_) => None,
-    };
     let readout = count.to_string();
     let slider = egui::Slider::new(&mut count, VoiceCount::RANGE).step_by(1.0);
-    let mut response = fader(ui, slider, "Voices", &readout, style);
-    if let Some(id) = label {
-        response = response.labelled_by(id);
-    }
-    if response
+    if fader(ui, slider, "Voices", &readout, FaderStyle::Rack(device))
         .on_hover_text("1–16 voices. One voice enables monophonic glide.")
         .changed()
     {
@@ -167,18 +124,13 @@ fn voice_control(ui: &mut egui::Ui, voices: &mut VoiceCount, style: FaderStyle<'
         };
         *voices = limit;
     }
-    if matches!(style, FaderStyle::Inline) {
-        let mode = if count == 1 { "Mono" } else { "Poly" };
-        ui.label(format!("{count} · {mode}"));
-    }
 }
 
-fn voice_mode(ui: &mut egui::Ui, layout: &mut KeyboardLayout, width: Option<f32>) {
-    let control = |label| match width {
-        Some(width) => control_button(label, 10.0)
+fn voice_mode(ui: &mut egui::Ui, layout: &mut KeyboardLayout, width: f32) {
+    let control = |label| {
+        control_button(label, 10.0)
             .small()
-            .min_size(egui::vec2(width, VOICE_BUTTON_HEIGHT)),
-        None => button(label).small(),
+            .min_size(egui::vec2(width, VOICE_BUTTON_HEIGHT))
     };
     ui.horizontal(|ui| {
         if ui.add(control("Unison").selected(layout.unison)).clicked() {
@@ -279,19 +231,14 @@ fn fader(
     .accessible_name(title)
 }
 
-fn mode_buttons(ui: &mut egui::Ui, layout: &mut KeyboardLayout, width: Option<f32>) {
+fn mode_buttons(ui: &mut egui::Ui, layout: &mut KeyboardLayout, width: f32) {
     for (label, mode) in [
         ("Stack", KeyboardMode::Stack),
         ("Split", KeyboardMode::Split),
         ("Pads", KeyboardMode::Pads),
     ] {
         let choice = button(label).selected(layout.mode == mode);
-        let response = if let Some(width) = width {
-            ui.add_sized([width, 20.0], choice.small())
-        } else {
-            ui.add(choice)
-        };
-        if response.clicked() {
+        if ui.add_sized([width, 20.0], choice.small()).clicked() {
             layout.mode = mode;
         }
     }
@@ -306,16 +253,9 @@ fn split_control(ui: &mut egui::Ui, layout: &mut KeyboardLayout) {
     .on_hover_text("Mixer input 1 plays below the split. Input 2 starts at the split.");
 }
 
-pub(super) fn wheel_controls(ui: &mut egui::Ui, wheels: &mut Wheels, show_key_hint: bool) {
+pub(super) fn wheel_controls(ui: &mut egui::Ui, wheels: &mut Wheels) {
     ui.horizontal_wrapped(|ui| {
         pitch_bend(ui, wheels, FaderStyle::Inline);
         modulation(ui, wheels, FaderStyle::Inline);
-        if show_key_hint {
-            ui.label(
-                RichText::new("Lower octave Z X C V B N M · Upper octave A W S E D F T G Y H U J")
-                    .small()
-                    .color(theme::MUTED),
-            );
-        }
     });
 }

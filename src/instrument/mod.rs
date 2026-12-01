@@ -4,6 +4,8 @@ pub(crate) mod controls;
 mod device_specs;
 pub(crate) mod document;
 mod parameters;
+#[cfg(feature = "desktop")]
+pub(crate) mod patch;
 mod prepare;
 use crate::playback::{KeyboardLayout, VoiceCount};
 use crate::voice_graph::{MONO_INPUTS, SWITCH_OUTPUTS};
@@ -28,26 +30,28 @@ pub(crate) struct Port {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
 pub(crate) enum ModuleKind {
-    Keyboard,
-    Sequencer,
-    Mapping,
-    NoteToPitch,
-    Envelope,
-    Lfo,
-    RoutingSwitch,
-    ControlMixer,
-    Oscillator,
-    GatePulse,
-    PitchSweep,
-    Percussion,
-    Noise,
-    Filter,
-    LevelPan,
-    MonoMixer,
-    Mixer,
-    Effects,
-    Master,
+    // These values participate in the identity of legacy instrument files.
+    Keyboard = 0,
+    Sequencer = 1,
+    Mapping = 2,
+    NoteToPitch = 3,
+    Envelope = 4,
+    Lfo = 5,
+    RoutingSwitch = 6,
+    ControlMixer = 7,
+    Oscillator = 8,
+    GatePulse = 9,
+    PitchSweep = 10,
+    Percussion = 11,
+    Noise = 12,
+    Filter = 13,
+    LevelPan = 14,
+    MonoMixer = 15,
+    Mixer = 16,
+    Effects = 17,
+    Master = 18,
 }
 
 struct Ports {

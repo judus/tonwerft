@@ -14,8 +14,7 @@ impl OscillatorParameters {
     pub(super) fn knob_rect(&self, surface: &ControlSurface<'_>, column: u16) -> egui::Rect {
         let count =
             5 + u16::from(self.shape.has_pulse()) + u16::from(self.shape == Waveform::SawPulse);
-        let card = surface.knob_row(12.0 + f32::from(column) * 82.0, 76.0);
-        surface.knob_slot(card, column, count)
+        surface.knob_slot(column, count)
     }
 
     pub(super) fn show(
@@ -25,8 +24,7 @@ impl OscillatorParameters {
         phase_amount: f32,
         width_amount: f32,
         sync_connected: bool,
-        assignment: Option<&str>,
-    ) -> bool {
+    ) {
         let combined = matches!(self.shape, Waveform::Combined { .. });
         let choices = if combined { 4 } else { 5 };
         let count = choices + u16::from(sync_connected);
@@ -38,7 +36,7 @@ impl OscillatorParameters {
         if sync_connected
             && surface.choice(
                 ui,
-                Self::wave_choice(surface, choices, count),
+                surface.choice_slot(choices, count),
                 if self.sync_enabled {
                     "SYNC ON"
                 } else {
@@ -67,7 +65,6 @@ impl OscillatorParameters {
             .show(ui, surface, area, &mut self.pulse_mix);
         }
         self.waveform(surface);
-        assignment.is_some_and(|label| surface.assignment(ui, label))
     }
 
     fn shape_selector(&mut self, ui: &mut egui::Ui, surface: &ControlSurface<'_>, count: u16) {
@@ -80,7 +77,7 @@ impl OscillatorParameters {
         ] {
             if surface.choice(
                 ui,
-                Self::wave_choice(surface, column, count),
+                surface.choice_slot(column, count),
                 name,
                 self.shape == shape,
                 Parameter::OscillatorShape(shape),
@@ -98,7 +95,7 @@ impl OscillatorParameters {
         ] {
             if surface.choice(
                 ui,
-                Self::wave_choice(surface, column, count),
+                surface.choice_slot(column, count),
                 wave.label(),
                 wave.enabled(self.shape),
                 Parameter::OscillatorWave(wave),
@@ -108,19 +105,13 @@ impl OscillatorParameters {
         }
         if surface.choice(
             ui,
-            Self::wave_choice(surface, 3, count),
+            surface.choice_slot(3, count),
             "BASIC",
             false,
             Parameter::OscillatorShape(Waveform::Sine),
         ) {
             self.shape = Waveform::Sine;
         }
-    }
-
-    fn wave_choice(surface: &ControlSurface<'_>, column: u16, count: u16) -> egui::Rect {
-        let width = 560.0 / f32::from(count);
-        let card = surface.area(13.0 + f32::from(column) * width, 72.0, width - 4.0, 28.0);
-        surface.choice_slot(card, column, count)
     }
 
     fn knobs(&mut self, ui: &mut egui::Ui, surface: &ControlSurface<'_>, depth: f32) {

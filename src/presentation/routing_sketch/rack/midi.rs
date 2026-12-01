@@ -47,7 +47,7 @@ impl Rack {
                     self.performance
                         .entry(device.id)
                         .or_default()
-                        .prepared(&instrument.diagram.graph),
+                        .prepared(&device.diagram.graph),
                     Prepared::Keyboard(_)
                 );
                 if keyboard
@@ -201,7 +201,7 @@ fn choose_target(ui: &mut egui::Ui, session: &Session) -> Option<ControlTarget> 
                     egui::ScrollArea::vertical()
                         .max_height(320.0)
                         .show(ui, |ui| {
-                            for node in instrument.diagram.nodes() {
+                            for node in device.diagram.nodes() {
                                 let parameters = Parameter::choices(node.settings);
                                 if parameters.is_empty() {
                                     continue;
@@ -238,7 +238,7 @@ fn target_label(session: &Session, target: &ControlTarget) -> String {
     let module = session
         .control_position(target)
         .map_or(target.module.as_str(), |(index, node)| {
-            session.instruments[index].diagram.node(node).label()
+            session.devices[index].diagram.node(node).label()
         });
     format!("{instrument} · {module} · {}", target.parameter.label())
 }

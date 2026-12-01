@@ -8,8 +8,6 @@ use crate::{
 };
 use eframe::egui;
 
-const KNOB_HEIGHT: f32 = 115.0;
-
 pub(super) fn envelope_cable(diagram: &Diagram, filter: usize) -> Option<usize> {
     let mut matches = diagram
         .graph
@@ -48,11 +46,7 @@ impl FilterParameters {
         ] {
             if surface.choice(
                 ui,
-                surface.choice_slot(
-                    surface.area(12.0 + f32::from(column) * 73.0, 177.0, 69.0, 23.0),
-                    column,
-                    4,
-                ),
+                surface.choice_slot(column, 4),
                 label,
                 self.response == mode,
                 Parameter::FilterMode(mode),
@@ -64,10 +58,9 @@ impl FilterParameters {
             self.tracking_controls(ui, surface);
         }
         let count = self.knob_count(has_envelope_amount);
-        for (column, x, parameter, label, readout, default, value) in [
+        for (column, parameter, label, readout, default, value) in [
             (
                 0,
-                9.0,
                 Parameter::Cutoff,
                 "CUTOFF",
                 readout,
@@ -76,7 +69,6 @@ impl FilterParameters {
             ),
             (
                 1,
-                105.0,
                 Parameter::Resonance,
                 "RESONANCE",
                 format!("{:.0}%", self.resonance * 100.0),
@@ -91,12 +83,7 @@ impl FilterParameters {
                 default,
                 modulation: 0.0,
             }
-            .show(
-                ui,
-                surface,
-                surface.knob_slot(surface.area(x, 62.0, 96.0, KNOB_HEIGHT), column, count),
-                value,
-            );
+            .show(ui, surface, surface.knob_slot(column, count), value);
         }
         if self.response == Response::LowHigh {
             Knob {
@@ -106,12 +93,7 @@ impl FilterParameters {
                 default: defaults.low_high,
                 modulation: 0.0,
             }
-            .show(
-                ui,
-                surface,
-                surface.knob_slot(surface.area(201.0, 62.0, 96.0, KNOB_HEIGHT), 2, count),
-                &mut self.low_high,
-            );
+            .show(ui, surface, surface.knob_slot(2, count), &mut self.low_high);
         }
     }
 
@@ -121,11 +103,7 @@ impl FilterParameters {
 
     pub(super) fn envelope_knob(self, surface: &ControlSurface<'_>) -> egui::Rect {
         let count = self.knob_count(true);
-        surface.knob_slot(
-            surface.area(201.0, 62.0, 96.0, KNOB_HEIGHT),
-            count - 1,
-            count,
-        )
+        surface.knob_slot(count - 1, count)
     }
 
     fn tracking_controls(&mut self, ui: &mut egui::Ui, surface: &ControlSurface<'_>) {
@@ -134,10 +112,9 @@ impl FilterParameters {
             (1, "KEY HALF", KeyTracking::Half),
             (2, "KEY FULL", KeyTracking::Full),
         ] {
-            let area = surface.area(12.0 + f32::from(column) * 97.0, 207.0, 92.0, 23.0);
             if surface.choice(
                 ui,
-                surface.secondary_choice_slot(area, column, 3),
+                surface.secondary_choice_slot(column, 3),
                 label,
                 self.tracking == mode,
                 Parameter::FilterTracking(mode),

@@ -17,8 +17,8 @@ source "$HOME/.cargo/env"
 cargo run --locked
 ```
 
-The app opens in the **Rack** with **2-XM** loaded. Click a device name to select
-it for the shared keyboard and wheels. Click and hold a key, or play C4 through
+The app opens in the **Rack** with **2-XM** loaded. Click an instrument's keyboard
+icon to route the shared keyboard and wheels to it. Click and hold a key, or play C4 through
 B4 with A W S E D F T G Y H U J. Closing the window releases the audio device.
 Build a release executable with `cargo build --release --locked`.
 
@@ -26,23 +26,51 @@ Build a release executable with `cargo build --release --locked`.
 
 Choose **File → New Instrument** to start with an empty canvas. Use
 **Edit → Add Module** to place modules and drag between their ports to connect
-them. **Front Panel** shows the generated controls and lets you rearrange
-modules by dragging their headings.
+them. The editor toolbar's view icon switches between the module graph and
+the front panel. Drag module headings in the front panel to rearrange it.
+The inspector shows instrument and module appearance settings, or the route
+and amount for a selected cable.
 
 **Save Instrument** writes the modules, settings, wiring and panel layout to a
 `.madinstrument` file and returns to the rack. Use **Rack → Add Instrument…**
 to open a saved file or **Saved This Session** to add one you just saved.
-Each device header has **Edit Instrument**, power, and a **...** menu with
-**Remove from Rack**. Saving an instrument updates every slot that uses it.
+Each instrument header has a power button and a gear menu with
+**Edit Instrument…** and **Remove from Rack**. Saving an instrument updates every slot that uses it.
 Removing a slot leaves its instrument file on disk.
 
 Drag an instrument by its header to move it up or down in the rack.
-**File → Save Rack…** saves the current device order and individual power
-states, mixer settings and sequencer destinations to a `.madrack` file. **File → Open Rack…** replaces the current rack
-after all its instruments load successfully. Built-in instruments and their
-current settings travel with the rack. File-backed instruments stay linked to
-their `.madinstrument` files, so save their settings with **Edit Instrument →
-Save Instrument**.
+**File → Save Rack…** saves the current device order, power states, mixer settings,
+and sequencer destinations to a `.madrack` file. **File → Open Rack…** replaces the current rack
+after all its instruments and patches load successfully. Built-in instruments
+travel with the rack. File-backed instruments stay linked to their
+`.madinstrument` definitions.
+
+## Instrument patches
+
+Click the **PATCH** display to open a dropdown of **Factory** and **User**
+patches for the instrument. The pencil edits the selected user patch’s name in
+place. Press **Enter** to confirm or **Esc** to cancel. Racks keep their links to
+renamed patches. The reset arrow recalls the instrument’s authored defaults
+for that slot.
+
+Use **Save Patch As…** in the instrument menu to save the current sound to the
+user library. **Save Patch** updates a writable patch. Each rack slot can play a
+different patch of the same instrument.
+
+Factory patches ship with MadSynth as read-only assets. User patches live
+under `madsynth/patches/<instrument-id>/` in the user data directory. On Linux,
+that directory is `$XDG_DATA_HOME` or `~/.local/share`. Renaming or moving
+an instrument preserves its library. **Open Patch File…** and **Export Patch
+File…** support separate `.madpatch` files for sharing and earlier projects.
+
+Save the rack to recall each slot's patch and any sound changes made in the
+rack. Factory and user selections use library references. To move a project
+with user patches to another machine, copy the relevant user library folders
+along with the rack, linked instrument files, and any separately linked
+patches. Patch settings
+include module controls, modulation amounts, voicing, keyboard mode, and
+sequencer patterns. The instrument definition owns the connections and panel
+layout. A patch must match the instrument's circuit.
 
 **Rack → Examples** adds playable examples, including **2-XM voice** and
 **Bass + Kick jam**. Press **Play** on that device, then select **2-XM** and play
@@ -59,8 +87,8 @@ their notes and sequencers running. A source-only sequencer sends notes to the
 destination’s channel strip. The stereo master has its own fader, peak meters
 and a clip indicator.
 
-The mixer is saved in rack format version 2. Instrument files use their
-existing format.
+The mixer and patch selections are saved in rack format version 4. Earlier
+version 2 and 3 racks still open.
 
 [Syncussion reference notes](docs/SYNCUSSION.md)
 

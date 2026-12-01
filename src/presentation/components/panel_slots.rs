@@ -14,6 +14,7 @@ pub(in crate::presentation) enum PanelBody {
 #[derive(Clone, Copy)]
 pub(in crate::presentation) struct PanelSlots {
     bounds: Rect,
+    zoom: f32,
 }
 
 impl PanelSlots {
@@ -26,7 +27,15 @@ impl PanelSlots {
     pub(in crate::presentation) const INSET: f32 = 10.0 * Self::CONTROL_SCALE;
 
     pub(in crate::presentation) const fn new(bounds: Rect) -> Self {
-        Self { bounds }
+        Self::zoomed(bounds, 1.0)
+    }
+
+    pub(in crate::presentation) const fn zoomed(bounds: Rect, zoom: f32) -> Self {
+        Self { bounds, zoom }
+    }
+
+    pub(in crate::presentation) const fn zoom(self) -> f32 {
+        self.zoom
     }
 
     pub(in crate::presentation) const fn bounds(self) -> Rect {
@@ -67,8 +76,11 @@ impl PanelSlots {
 
     pub(in crate::presentation) fn button(self, row: Rect, column: u16, count: u16) -> Rect {
         let row = self.control_content(row);
-        let row = row.shrink2(egui::vec2(Self::INSET, (row.height() * 0.25).min(2.0)));
-        let gap = 4.0 * Self::CONTROL_SCALE;
+        let row = row.shrink2(egui::vec2(
+            Self::INSET * self.zoom,
+            (row.height() * 0.25).min(2.0 * self.zoom),
+        ));
+        let gap = 4.0 * Self::CONTROL_SCALE * self.zoom;
         let count = f32::from(count);
         let width = (row.width() - gap * (count - 1.0)) / count;
         let left = row.left() + f32::from(column) * (width + gap);
@@ -81,7 +93,7 @@ impl PanelSlots {
         controls: f32,
         header_actions: f32,
     ) -> f32 {
-        let label = painter.layout_job(Self::title_layout(title));
+        let label = painter.layout_job(Self::title_layout(title, 1.0));
         controls.max((label.size().x + Self::title_insets(header_actions)).ceil())
     }
 
@@ -118,21 +130,22 @@ impl PanelSlots {
             0,
             face.lerp_to_gamma(Color32::BLACK, 0.55),
         );
-        let mut label = Self::title_layout(title);
-        label.wrap.max_width = (header.width() - Self::title_insets(header_actions)).max(0.0);
+        let mut label = Self::title_layout(title, self.zoom);
+        label.wrap.max_width =
+            (header.width() - Self::title_insets(header_actions) * self.zoom).max(0.0);
         label.wrap.max_rows = 1;
         let label = painter.layout_job(label);
         painter.galley(
-            header.left_center() + egui::vec2(Self::INSET, -label.size().y / 2.0),
+            header.left_center() + egui::vec2(Self::INSET * self.zoom, -label.size().y / 2.0),
             label,
             theme::TEXT,
         );
     }
 
-    fn title_layout(title: &str) -> egui::text::LayoutJob {
+    fn title_layout(title: &str, zoom: f32) -> egui::text::LayoutJob {
         egui::text::LayoutJob::simple_singleline(
             title.to_owned(),
-            FontId::monospace(13.0),
+            FontId::monospace((13.0 * zoom).max(8.0)),
             theme::TEXT,
         )
     }
@@ -142,14 +155,14 @@ impl PanelSlots {
     }
 
     fn control_margin(self) -> f32 {
-        Self::CONTROL_MARGIN_Y * (self.bounds.height() / Self::HEIGHT).clamp(0.0, 1.0)
+        Self::CONTROL_MARGIN_Y * (self.bounds.height() / Self::HEIGHT).min(self.zoom)
     }
 
     fn strip_height(self) -> f32 {
         let margin = self.control_margin();
         let content_height = self.bounds.height() - 2.0 * Self::SPACED_ROWS * margin;
         // Compress the body first when the mixer has less vertical space.
-        Self::UNIT.min(content_height / 7.0) + 2.0 * margin
+        (Self::UNIT * self.zoom).min(content_height / 7.0) + 2.0 * margin
     }
 
     fn band(self, top: f32, bottom: f32) -> Rect {

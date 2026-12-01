@@ -183,7 +183,11 @@ impl RackFrame {
     }
 }
 
-fn paint_title(painter: &egui::Painter, name: &str, bounds: Rect) {
+pub(in crate::presentation::routing_sketch) fn paint_title(
+    painter: &egui::Painter,
+    name: &str,
+    bounds: Rect,
+) {
     let mut job = egui::text::LayoutJob::simple_singleline(
         name.to_uppercase(),
         theme::instrument_title_font(),

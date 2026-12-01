@@ -1,11 +1,12 @@
 //! Instrument authoring, faceplates and rack presentation.
 
-mod appearance_inspector;
 mod cable_control;
 mod canvas;
+mod canvas_geometry;
 mod connections;
 mod document;
 mod editor;
+mod editor_inspector;
 mod envelope_panel;
 mod examples;
 mod filter_panel;

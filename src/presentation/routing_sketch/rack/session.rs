@@ -12,6 +12,10 @@ use crate::{
 };
 
 use super::super::{document, editor::Editor, instrument_file, model::Diagram};
+use super::{
+    patch_file,
+    patch_library::{Library, PatchEntry, Source},
+};
 
 pub(super) struct Instrument {
     pub(super) name: String,
@@ -36,13 +40,14 @@ impl Instrument {
     }
 }
 
-#[derive(Clone, Copy)]
 pub(super) struct Device {
     pub(super) id: usize,
     pub(super) instrument: usize,
     pub(super) powered: bool,
     pub(super) mix: ChannelMix,
     pub(super) routes: [Option<usize>; 2],
+    pub(super) diagram: Diagram,
+    pub(super) patch: Option<PatchEntry>,
 }
 
 pub(super) struct Session {
@@ -53,6 +58,7 @@ pub(super) struct Session {
     pub(super) master_level: f64,
     next_device: usize,
     pub(super) editor: Option<Editor>,
+    pub(super) patch_library: Library,
 }
 
 impl Default for Session {
@@ -65,6 +71,7 @@ impl Default for Session {
             master_level: 1.0,
             next_device: 0,
             editor: None,
+            patch_library: Library::default(),
         }
     }
 }
@@ -83,6 +90,8 @@ impl Session {
             powered,
             mix: ChannelMix::default(),
             routes: [None; 2],
+            diagram: self.instruments[instrument].diagram.clone(),
+            patch: None,
         });
         self.selected = Some(id);
     }
@@ -136,6 +145,76 @@ impl Session {
         self.instruments
             .iter()
             .position(|instrument| instrument.path.as_deref() == Some(path))
+    }
+
+    pub(super) fn load_patch(&mut self, index: usize, path: &Path) -> Result<String> {
+        let path = path
+            .canonicalize()
+            .with_context(|| format!("Could not open patch {}", path.display()))?;
+        self.load_patch_source(index, Source::File { path })
+    }
+
+    pub(super) fn load_patch_source(&mut self, index: usize, source: Source) -> Result<String> {
+        let device = &mut self.devices[index];
+        let (diagram, entry) = self
+            .patch_library
+            .load(source, &self.instruments[device.instrument].diagram)?;
+        let name = entry.name.clone();
+        device.diagram = diagram;
+        device.patch = Some(entry);
+        Ok(name)
+    }
+
+    pub(super) fn create_user_patch(&mut self, index: usize, name: &str) -> Result<()> {
+        let device = &mut self.devices[index];
+        device.patch = Some(self.patch_library.create(&device.diagram, name)?);
+        Ok(())
+    }
+
+    pub(super) fn rename_patch(&mut self, index: usize, name: &str) -> Result<()> {
+        let device = &self.devices[index];
+        let entry = device.patch.as_ref().context("No patch is selected")?;
+        let source = entry.source.clone();
+        let definition = &self.instruments[device.instrument].diagram;
+        self.patch_library.rename(&source, definition, name)?;
+        let owner = definition.patch_owner();
+        for device in &mut self.devices {
+            if let Some(entry) = &mut device.patch
+                && entry.source == source
+                && device.diagram.patch_owner() == owner
+            {
+                entry.name = name.into();
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn update_patch(&self, index: usize) -> Result<String> {
+        let device = &self.devices[index];
+        let entry = device
+            .patch
+            .as_ref()
+            .context("Use Save Patch As to name this patch")?;
+        self.patch_library.update(&entry.source, &device.diagram)
+    }
+
+    pub(super) fn export_patch(&self, index: usize, path: &Path) -> Result<String> {
+        let path = document_path(path)?;
+        ensure!(
+            path.extension()
+                .is_some_and(|extension| extension == patch_file::EXTENSION),
+            "Use the .madpatch extension to save a patch"
+        );
+        let name = name_from_path(&path)?;
+        let device = &self.devices[index];
+        patch_file::save(&device.diagram, &path)?;
+        Ok(name)
+    }
+
+    pub(super) fn use_instrument_defaults(&mut self, index: usize) {
+        let device = &mut self.devices[index];
+        device.diagram = self.instruments[device.instrument].diagram.clone();
+        device.patch = None;
     }
 
     pub(super) fn selected_device(&self) -> Option<&Device> {
@@ -200,7 +279,7 @@ impl Session {
     }
 
     pub(super) fn save(&mut self, path: &Path) -> Result<String> {
-        let path = instrument_path(path)?;
+        let path = document_path(path)?;
         let existing = self.find_file(&path);
         let editor = self
             .editor
@@ -212,26 +291,40 @@ impl Session {
             "This file is already used by another instrument in the session"
         );
         let name = name_from_path(&path)?;
-        instrument_file::save(&editor.diagram, &path)?;
+        let mut authored = editor.diagram.clone();
+        authored.instrument_id = Some(source.map_or_else(uuid::Uuid::new_v4, |index| {
+            self.instruments[index].diagram.patch_owner()
+        }));
+        let revised = if let Some(index) = source {
+            revised_devices(
+                &self.devices,
+                index,
+                &self.instruments[index].diagram,
+                &authored,
+            )?
+        } else {
+            Vec::new()
+        };
+        instrument_file::save(&authored, &path)?;
         let instrument = Instrument {
             name,
             path: Some(path),
-            diagram: std::mem::take(&mut editor.diagram),
+            diagram: authored,
         };
         let label = instrument.label().to_owned();
         self.editor = None;
         if let Some(index) = source {
             self.instruments[index] = instrument;
+            for (slot, diagram) in revised {
+                self.devices[slot].diagram = diagram;
+            }
             let devices = &self.devices;
-            let instruments = &self.instruments;
             self.midi.bindings.retain(|binding| {
                 let target = &binding.target;
                 devices
                     .iter()
                     .find(|device| device.id == target.device)
-                    .is_some_and(|device| {
-                        control_index(&instruments[device.instrument].diagram, target).is_some()
-                    })
+                    .is_some_and(|device| control_index(&device.diagram, target).is_some())
             });
         } else {
             self.instruments.push(instrument);
@@ -240,13 +333,12 @@ impl Session {
     }
 
     pub(super) fn control_position(&self, target: &ControlTarget) -> Option<(usize, usize)> {
-        let instrument = self
+        let slot = self
             .devices
             .iter()
-            .find(|device| device.id == target.device)?
-            .instrument;
-        let index = control_index(&self.instruments[instrument].diagram, target)?;
-        Some((instrument, index))
+            .position(|device| device.id == target.device)?;
+        let index = control_index(&self.devices[slot].diagram, target)?;
+        Some((slot, index))
     }
 
     #[cfg(target_os = "linux")]
@@ -256,20 +348,24 @@ impl Session {
             .bindings
             .iter()
             .find(|binding| binding.cc == change.number)
-            && let Some((instrument, index)) = self.control_position(&binding.target)
+            && let Some((slot, index)) = self.control_position(&binding.target)
         {
-            let settings = &mut self.instruments[instrument].diagram.graph.modules[index];
+            let device = &mut self.devices[slot];
             let position = f32::from(change.value) / 127.0;
             let parameter = binding.target.parameter;
-            parameter.set(settings, position, change.presses);
-            if let Some(editor) = self
-                .editor
-                .as_mut()
-                .filter(|editor| editor.source == Some(instrument))
-                && let Some(index) = control_index(&editor.diagram, &binding.target)
-            {
+            if let Some(editor) = self.editor.as_mut().filter(|editor| {
+                self.selected == Some(device.id) && editor.source == Some(device.instrument)
+            }) {
+                if let Some(index) = control_index(&editor.diagram, &binding.target) {
+                    parameter.set(
+                        &mut editor.diagram.graph.modules[index],
+                        position,
+                        change.presses,
+                    );
+                }
+            } else {
                 parameter.set(
-                    &mut editor.diagram.graph.modules[index],
+                    &mut device.diagram.graph.modules[index],
                     position,
                     change.presses,
                 );
@@ -286,13 +382,36 @@ impl Session {
     }
 }
 
+fn revised_devices(
+    devices: &[Device],
+    instrument: usize,
+    previous: &Diagram,
+    revised: &Diagram,
+) -> Result<Vec<(usize, Diagram)>> {
+    devices.iter().enumerate()
+        .filter(|(_, device)| device.instrument == instrument)
+        .map(|(slot, device)| {
+            let diagram = if device.patch.is_some() || device.diagram.graph != previous.graph {
+                patch_file::apply(&patch_file::capture(&device.diagram), revised)
+                    .with_context(|| format!(
+                        "Rack slot {} uses settings for this circuit. Select Use Instrument Defaults in that slot before changing its modules or wiring",
+                        slot + 1
+                    ))?
+            } else {
+                revised.clone()
+            };
+            Ok((slot, diagram))
+        })
+        .collect()
+}
+
 pub(super) fn control_index(diagram: &Diagram, target: &ControlTarget) -> Option<usize> {
     diagram.nodes().position(|node| {
         node.title == target.module && Parameter::choices(node.settings).contains(&target.parameter)
     })
 }
 
-fn instrument_path(path: &Path) -> Result<PathBuf> {
+fn document_path(path: &Path) -> Result<PathBuf> {
     if path.try_exists()? {
         return Ok(path.canonicalize()?);
     }

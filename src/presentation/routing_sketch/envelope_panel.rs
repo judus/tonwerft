@@ -10,12 +10,7 @@ use eframe::egui::{self, Pos2, Rect};
 const PREVIEW_HOLD_MS: f32 = 250.0;
 
 impl EnvelopeParameters {
-    pub(super) fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        surface: &ControlSurface<'_>,
-        assignment: Option<&str>,
-    ) -> bool {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, surface: &ControlSurface<'_>) {
         for (column, (parameter, label, active)) in (0_u16..).zip([
             (
                 Parameter::EnvelopeCurve(Curve::Linear),
@@ -38,14 +33,7 @@ impl EnvelopeParameters {
                 self.one_shot,
             ),
         ]) {
-            let rect = surface.area(18.0 + f32::from(column) * 101.0, 72.0, 97.0, 28.0);
-            if surface.choice(
-                ui,
-                surface.choice_slot(rect, column, 4),
-                label,
-                active,
-                parameter,
-            ) {
+            if surface.choice(ui, surface.choice_slot(column, 4), label, active, parameter) {
                 match parameter {
                     Parameter::EnvelopeCurve(curve) => self.curve = curve,
                     Parameter::EnvelopeFast => self.fast = !self.fast,
@@ -56,7 +44,6 @@ impl EnvelopeParameters {
         }
         self.knobs(ui, surface);
         self.graph(surface);
-        assignment.is_some_and(|label| surface.assignment(ui, label))
     }
 
     fn knobs(&mut self, ui: &mut egui::Ui, surface: &ControlSurface<'_>) {
@@ -102,7 +89,6 @@ impl EnvelopeParameters {
             ])
             .take(usize::from(count))
         {
-            let card = surface.knob_row(25.0 + f32::from(column) * 100.0, 90.0);
             Knob {
                 parameter,
                 label,
@@ -110,7 +96,7 @@ impl EnvelopeParameters {
                 default,
                 modulation: 0.0,
             }
-            .show(ui, surface, surface.knob_slot(card, column, count), value);
+            .show(ui, surface, surface.knob_slot(column, count), value);
         }
     }
 
