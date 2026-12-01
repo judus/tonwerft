@@ -12,9 +12,12 @@ use super::{ControlDensity, ControlSurface, readout};
 
 const START: f32 = PI * 0.75;
 const SWEEP: f32 = PI * 1.5;
-const RADIUS: f32 = 25.0;
-const TICK_OVERHANG: f32 = 13.0;
-pub(super) const OUTER_RADIUS: f32 = RADIUS + TICK_OVERHANG + 0.5;
+const RADIUS: f32 = 22.0;
+const SCALE_RADIUS: f32 = RADIUS + 7.0;
+const TICK_END_RADIUS: f32 = SCALE_RADIUS + 5.0;
+const MODULATION_RADIUS: f32 = TICK_END_RADIUS + 3.0;
+const MODULATION_WIDTH: f32 = 2.5;
+pub(super) const OUTER_RADIUS: f32 = MODULATION_RADIUS + MODULATION_WIDTH * 0.5;
 
 pub(in crate::presentation) struct Knob<'a, Binding = Parameter> {
     pub(in crate::presentation) parameter: Binding,
@@ -111,32 +114,28 @@ impl<Binding: Copy + Into<Option<Parameter>>> Knob<'_, Binding> {
         let scale = surface.scale;
         let center = rect.center_top() + egui::vec2(0.0, surface.density.knob_center_y() * scale);
         let radius = RADIUS * scale;
-        let (tick, indicator, label_offset) = match surface.density {
-            ControlDensity::Standard => (
-                Stroke::new(scale, theme::EDGE),
-                Stroke::new(2.5 * scale, theme::TEXT),
-                49.0,
-            ),
-            ControlDensity::Compact => (
-                Stroke::new(scale, theme::EDGE.lerp_to_gamma(theme::MUTED, 0.62)),
-                Stroke::new(3.6 * scale, Color32::WHITE),
-                46.0,
-            ),
+        let (indicator_width, label_offset) = match surface.density {
+            ControlDensity::Standard => (2.5, 49.0),
+            ControlDensity::Compact => (3.6, 46.0),
         };
-        for step in 0_u16..=20 {
-            let angle = START + SWEEP * f32::from(step) / 20.0;
+        let scale_radius = SCALE_RADIUS * scale;
+        let scale_stroke = Stroke::new(scale, Color32::from_white_alpha(191));
+        arc(painter, center, scale_radius, 0.0, 1.0, scale_stroke);
+        for step in 0_u16..=10 {
+            let angle = START + SWEEP * f32::from(step) / 10.0;
             painter.line_segment(
                 [
-                    radial(center, radius + 10.0 * scale, angle),
-                    radial(center, radius + TICK_OVERHANG * scale, angle),
+                    radial(center, scale_radius, angle),
+                    radial(center, TICK_END_RADIUS * scale, angle),
                 ],
-                tick,
+                scale_stroke,
             );
         }
+        let value_radius = radius + 4.0 * scale;
         arc(
             painter,
             center,
-            radius + 6.0 * scale,
+            value_radius,
             0.0,
             1.0,
             Stroke::new(3.0 * scale, theme::KNOB_TRACK),
@@ -144,7 +143,7 @@ impl<Binding: Copy + Into<Option<Parameter>>> Knob<'_, Binding> {
         arc(
             painter,
             center,
-            radius + 6.0 * scale,
+            value_radius,
             0.0,
             value,
             Stroke::new(3.0 * scale, surface.device.accent),
@@ -153,10 +152,10 @@ impl<Binding: Copy + Into<Option<Parameter>>> Knob<'_, Binding> {
             arc(
                 painter,
                 center,
-                radius + 10.0 * scale,
+                MODULATION_RADIUS * scale,
                 (value - self.modulation.abs()).max(0.0),
                 (value + self.modulation.abs()).min(1.0),
-                Stroke::new(2.5 * scale, theme::MODULATION),
+                Stroke::new(MODULATION_WIDTH * scale, theme::MODULATION),
             );
         }
         painter.circle_filled(
@@ -189,7 +188,7 @@ impl<Binding: Copy + Into<Option<Parameter>>> Knob<'_, Binding> {
                 radial(center, radius * 0.43, angle),
                 radial(center, radius * 0.83, angle),
             ],
-            indicator,
+            Stroke::new(indicator_width * scale, Color32::WHITE),
         );
         painter.text(
             center + egui::vec2(0.0, label_offset * scale),

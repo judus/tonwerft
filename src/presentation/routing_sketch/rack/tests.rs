@@ -36,38 +36,83 @@ fn label_position(output: &FullOutput, label: &str) -> Option<Pos2> {
     text_shape(output, label).map(|text| text.pos + text.galley.size() * 0.5)
 }
 
+fn header_buttons(output: &FullOutput, bar: egui::Rect) -> Vec<egui::Rect> {
+    let mut buttons: Vec<_> = output
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            Shape::Vec(shapes) => match shapes.first() {
+                Some(Shape::Rect(shape)) if bar.contains_rect(shape.rect) => Some(shape.rect),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    buttons.sort_by(|left, right| left.left().total_cmp(&right.left()));
+    buttons
+}
+
+fn click(rack: &mut Rack, context: &egui::Context, pos: Pos2) {
+    render(rack, context, vec![Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        render(
+            rack,
+            context,
+            vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+}
+
+fn header_bar<'a>(
+    output: &'a FullOutput,
+    title: &str,
+) -> anyhow::Result<&'a egui::epaint::RectShape> {
+    let title_center = label_position(output, title).context("Missing instrument title")?;
+    output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            Shape::Rect(rect)
+                if rect.fill != theme::PANEL
+                    && rect.fill != egui::Color32::TRANSPARENT
+                    && rect.rect.contains(title_center)
+                    && (rect.rect.height() - 42.0).abs() < 0.1 =>
+            {
+                Some(rect)
+            }
+            _ => None,
+        })
+        .context("Missing header bar")
+}
+
 fn check_header_centerline(output: &FullOutput) -> anyhow::Result<egui::Rect> {
     let title = text_shape(output, "2-XM").context("Missing instrument title")?;
     let title_center = title.pos + title.galley.mesh_bounds.center().to_vec2();
-    let rectangles = || {
-        output.shapes.iter().filter_map(|shape| match &shape.shape {
-            Shape::Rect(rect) => Some(rect),
+    let bar = header_bar(output, "2-XM")?.rect;
+    let frame = output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            Shape::Rect(rect) if rect.fill == theme::PANEL && rect.rect.contains_rect(bar) => {
+                Some(rect.rect)
+            }
             _ => None,
         })
-    };
-    let bar = rectangles()
-        .find(|shape| {
-            shape.fill != theme::PANEL
-                && shape.fill != egui::Color32::TRANSPARENT
-                && shape.rect.contains(title_center)
-                && (shape.rect.height() - 42.0).abs() < 0.1
-        })
-        .context("Missing header bar")?
-        .rect;
-    let frame = rectangles()
-        .find(|shape| shape.fill == theme::PANEL && shape.rect.contains_rect(bar))
-        .context("Missing instrument frame")?
-        .rect;
-    let power = label_position(output, "Power On").context("Missing power button label")?;
-    let button = rectangles()
-        .map(|shape| shape.rect)
-        .find(|rect| {
-            rect.contains(power) && bar.contains_rect(*rect) && rect.height() < bar.height()
-        })
-        .context("Missing power button")?;
+        .context("Missing instrument frame")?;
+    let buttons = header_buttons(output, bar);
+    assert_eq!(buttons.len(), 3);
     let center = bar.center().y;
     assert!((title_center.y - center).abs() <= 0.5);
-    assert!((button.center().y - center).abs() <= 0.5);
+    assert!(
+        buttons
+            .iter()
+            .all(|rect| (rect.center().y - center).abs() <= 0.5)
+    );
     for x in [
         f32::midpoint(frame.left(), bar.left()),
         f32::midpoint(frame.right(), bar.right()),
@@ -94,24 +139,13 @@ fn collapsing_a_rack_frame_hides_the_modules_and_keeps_its_keyboard_route() -> a
     assert!(label_position(&expanded, "Layer 1").is_some());
     let expanded_header = check_header_centerline(&expanded)?;
     let device = playback.keyboard.context("Missing active instrument")?;
-    let collapse = label_position(&expanded, "−").context("Missing collapse button")?;
-    render(&mut rack, &context, vec![Event::PointerMoved(collapse)]);
-    for pressed in [true, false] {
-        render(
-            &mut rack,
-            &context,
-            vec![Event::PointerButton {
-                pos: collapse,
-                button: PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            }],
-        );
-    }
+    let bar_target = expanded_header.left_center() + egui::vec2(145.0, 0.0);
+    click(&mut rack, &context, bar_target);
+    assert!(!rack.collapsed_devices.contains(&device));
+    click(&mut rack, &context, bar_target);
 
     let (collapsed, playback) = render(&mut rack, &context, Vec::new());
     assert!(label_position(&collapsed, "Layer 1").is_none());
-    assert!(label_position(&collapsed, "+").is_some());
     let collapsed_header = check_header_centerline(&collapsed)?;
     assert_eq!(expanded_header, collapsed_header);
     assert!(
@@ -131,13 +165,97 @@ fn collapsing_a_rack_frame_hides_the_modules_and_keeps_its_keyboard_route() -> a
 }
 
 #[test]
+fn only_the_keyboard_button_changes_the_target_without_retinting_the_headers() -> anyhow::Result<()>
+{
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut rack = Rack::default();
+    rack.session.add_example("Bass", super::examples::starter());
+    rack.session
+        .add_example("Sequence", super::examples::sequencer());
+    let first = rack.session.devices[0].id;
+    let bass = rack.session.devices[1].id;
+    rack.session.selected = Some(first);
+    rack.session.instruments[1].diagram.appearance.color = Some([30, 180, 225]);
+    rack.collapsed_devices
+        .extend(rack.session.devices.iter().map(|device| device.id));
+
+    let (before, playback) = render(&mut rack, &context, Vec::new());
+    assert_eq!(playback.keyboard, Some(first));
+    let bass_bar = header_bar(&before, "BASS")?;
+    let sequence_bar = header_bar(&before, "SEQUENCE")?;
+    assert_eq!(header_buttons(&before, sequence_bar.rect).len(), 2);
+    let bass_title = label_position(&before, "BASS").context("Missing bass header title")?;
+    click(&mut rack, &context, bass_title);
+    assert_eq!(rack.session.selected, Some(first));
+    assert!(rack.collapsed_devices.contains(&bass));
+    click(&mut rack, &context, bass_title);
+    assert_eq!(rack.session.selected, Some(first));
+    assert!(!rack.collapsed_devices.contains(&bass));
+
+    let buttons = header_buttons(&before, bass_bar.rect);
+    let [keyboard, _, _] = buttons.as_slice() else {
+        anyhow::bail!("Missing keyboard target button");
+    };
+    click(&mut rack, &context, keyboard.center());
+    let (after, playback) = render(&mut rack, &context, Vec::new());
+    assert_eq!(playback.keyboard, Some(bass));
+    #[cfg(target_os = "linux")]
+    assert_eq!(playback.midi_target, Some(bass));
+    for name in ["2-XM", "BASS"] {
+        assert_eq!(
+            header_bar(&before, name)?.fill,
+            header_bar(&after, name)?.fill
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn rack_header_power_and_settings_menu_control_the_instrument() -> anyhow::Result<()> {
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut rack = Rack::default();
+    let (expanded, _) = render(&mut rack, &context, Vec::new());
+    let header = check_header_centerline(&expanded)?;
+    let buttons = header_buttons(&expanded, header);
+    let [_, power, settings] = buttons.as_slice() else {
+        anyhow::bail!("Missing power and settings buttons");
+    };
+
+    click(&mut rack, &context, power.center());
+    assert!(!rack.session.devices[0].powered);
+    assert!(rack.collapsed_devices.is_empty());
+
+    click(&mut rack, &context, settings.center());
+    let (menu, _) = render(&mut rack, &context, Vec::new());
+    let collapse = label_position(&menu, "Collapse Instrument").context("Missing menu collapse")?;
+    click(&mut rack, &context, collapse);
+    assert!(rack.collapsed_devices.contains(&rack.session.devices[0].id));
+
+    click(&mut rack, &context, settings.center());
+    let (menu, _) = render(&mut rack, &context, Vec::new());
+    let expand = label_position(&menu, "Expand Instrument").context("Missing menu expand")?;
+    click(&mut rack, &context, expand);
+    assert!(rack.collapsed_devices.is_empty());
+
+    click(&mut rack, &context, settings.center());
+    let (menu, _) = render(&mut rack, &context, Vec::new());
+    let edit = label_position(&menu, "Edit Instrument…").context("Missing menu edit")?;
+    click(&mut rack, &context, edit);
+    assert!(rack.editing());
+    Ok(())
+}
+
+#[test]
 fn the_tinted_header_and_lip_align_with_the_faceplate_inside_neutral_rails() -> anyhow::Result<()> {
     let context = egui::Context::default();
     theme::configure(&context);
     let mut rack = Rack::default();
     let appearance = &mut rack.session.instruments[0].diagram.appearance;
     appearance.label = Some("Stage Bass".into());
-    appearance.color = Some([30, 180, 225]);
+    let tint = Some([30, 180, 225]);
+    appearance.color = tint;
     let (output, _) = render(&mut rack, &context, Vec::new());
 
     let title = output
@@ -174,6 +292,11 @@ fn the_tinted_header_and_lip_align_with_the_faceplate_inside_neutral_rails() -> 
         .context("Missing faceplate section header surface")?;
     assert_eq!(header.rect.x_range(), section_header.rect.x_range());
     assert_eq!(header.fill, lip.fill);
+    assert_ne!(
+        header.fill,
+        Finish::default().device().tinted(tint).plate[0]
+    );
+    assert_ne!(header.fill, section_header.fill);
     assert_ne!(header.fill, theme::PANEL);
     let frame = rectangles()
         .find(|rect| {

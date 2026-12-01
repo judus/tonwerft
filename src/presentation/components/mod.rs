@@ -9,7 +9,7 @@ mod module_card;
 pub(super) mod panel_material;
 mod panel_slots;
 
-pub(super) use button::{button, control_button};
+pub(super) use button::{ButtonIcon, button, control_button, icon_button};
 pub(super) use control_surface::{ControlDensity, ControlSurface};
 use display::Display;
 pub(super) use display::readout;

@@ -1,20 +1,23 @@
 //! Rack frame, mounting rails, and header controls for one placed instrument.
 
-use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
+use eframe::egui::{self, Color32, PointerButton, Rect, Sense, Stroke, StrokeKind};
 
 use super::super::rack_panel::{self, FACEPLATE_INSET};
 use super::{Device, reorder::DeviceDrag};
 use crate::presentation::{
-    components::{button, panel_material},
+    components::{ButtonIcon, icon_button, panel_material},
     theme::{self, Finish},
 };
 
 const RAIL_WIDTH: i8 = 22;
 const HEADER_HEIGHT: f32 = 42.0;
+const HEADER_BUTTON: f32 = 28.0;
 const FOOTER_HEIGHT: i8 = 6;
+const BAR_TINT_MIX: f32 = 0.45;
 
+#[derive(Clone, Copy)]
 pub(super) enum Action {
-    Select,
+    TargetKeyboard,
     Power,
     ToggleCollapse,
     Edit,
@@ -28,15 +31,12 @@ pub(super) struct Colors {
 }
 
 impl Colors {
-    pub(super) fn new(finish: Finish, tint: Option<[u8; 3]>, selected: bool) -> Self {
-        let theme = finish.device().tinted(tint);
-        let bar_color = if selected {
-            theme.plate[0].lerp_to_gamma(theme.accent, 0.10)
-        } else {
-            theme.plate[0]
-        };
+    pub(super) fn new(finish: Finish, tint: Option<[u8; 3]>) -> Self {
+        let plate = finish.device().plate[0];
         Self {
-            bar_color,
+            bar_color: tint.map_or(plate, |[red, green, blue]| {
+                plate.lerp_to_gamma(Color32::from_rgb(red, green, blue), BAR_TINT_MIX)
+            }),
             tray_color: rack_panel::instrument_tray(finish),
         }
     }
@@ -47,6 +47,7 @@ pub(super) fn show(
     name: &str,
     device: Device,
     colors: Colors,
+    keyboard_selected: Option<bool>,
     collapsed: bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) -> egui::InnerResponse<Option<Action>> {
@@ -63,7 +64,15 @@ pub(super) fn show(
             bottom: FOOTER_HEIGHT,
         })
         .show(ui, |ui| {
-            let header = header(ui, name, device, collapsed, bar_color, tray_color);
+            let header = header(
+                ui,
+                name,
+                device,
+                collapsed,
+                keyboard_selected,
+                bar_color,
+                tray_color,
+            );
             if !collapsed {
                 contents(ui);
             }
@@ -105,6 +114,7 @@ fn header(
     name: &str,
     device: Device,
     collapsed: bool,
+    keyboard_selected: Option<bool>,
     bar_color: Color32,
     tray_color: Color32,
 ) -> egui::InnerResponse<Option<Action>> {
@@ -121,67 +131,59 @@ fn header(
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     controls.spacing_mut().item_spacing.x = 6.0;
-    controls.spacing_mut().interact_size.y = 26.0;
-    controls.spacing_mut().button_padding = egui::vec2(9.0, 4.0);
-    let mut action = None;
+    controls.spacing_mut().interact_size.y = HEADER_BUTTON;
+    controls.spacing_mut().button_padding = egui::vec2(6.0, 4.0);
+    let mut action = settings_menu(&mut controls, collapsed);
 
-    let more = controls
-        .add(button("…"))
-        .accessible_name("Instrument actions")
-        .on_hover_text("Instrument actions");
-    egui::Popup::menu(&more).show(|ui| {
-        if ui.button("Remove from Rack").clicked() {
-            action = Some(Action::Remove);
-            ui.close();
-        }
-    });
-    if controls
-        .add(button("Edit"))
-        .accessible_name("Edit instrument")
-        .on_hover_text("Edit instrument")
-        .clicked()
-    {
-        action = Some(Action::Edit);
-    }
-
-    let (glyph, collapse_label) = if collapsed {
-        ("+", "Expand instrument")
+    let power_hint = if device.powered {
+        "Turn instrument off"
     } else {
-        ("−", "Collapse instrument")
+        "Turn instrument on"
     };
     if controls
-        .add(button(RichText::new(glyph).size(17.0)).min_size(egui::vec2(28.0, 0.0)))
-        .accessible_name(collapse_label)
-        .on_hover_text(collapse_label)
-        .clicked()
-    {
-        action = Some(Action::ToggleCollapse);
-    }
-
-    let (power_label, power_hint) = if device.powered {
-        ("Power On", "Turn instrument off")
-    } else {
-        ("Power Off", "Turn instrument on")
-    };
-    if controls
-        .add(button(power_label).selected(device.powered))
-        .accessible_name(power_hint)
+        .add_sized(
+            [HEADER_BUTTON; 2],
+            icon_button(ButtonIcon::Power).selected(device.powered),
+        )
+        .accessible_name("Instrument power")
         .on_hover_text(power_hint)
         .clicked()
     {
         action = Some(Action::Power);
     }
 
+    if let Some(selected) = keyboard_selected {
+        let hint = if selected {
+            format!("Keyboard target · {name}")
+        } else {
+            format!("Route keyboard to {name}")
+        };
+        if controls
+            .add_sized(
+                [HEADER_BUTTON; 2],
+                icon_button(ButtonIcon::Keyboard).selected(selected),
+            )
+            .accessible_name(format!("Keyboard target for {name}"))
+            .on_hover_text(hint)
+            .clicked()
+        {
+            action = Some(Action::TargetKeyboard);
+        }
+    }
+
     let title_rect = controls.available_rect_before_wrap();
     let title = controls
         .interact(
-            title_rect,
+            Rect::from_min_max(
+                bar_face.min,
+                egui::pos2(title_rect.right(), bar_face.bottom()),
+            ),
             controls.scope_id().with("instrument-name"),
             Sense::click_and_drag(),
         )
-        .accessible_name(format!("Select {name}"))
+        .accessible_name(format!("{name} instrument header"))
         .on_hover_text(format!(
-            "{name}\nClick to select for the keyboard. Drag to reorder."
+            "{name}\nDouble-click to expand or collapse. Drag to reorder."
         ));
     DeviceDrag(device.id).attach(&title);
     let mut job = egui::text::LayoutJob::simple_singleline(
@@ -202,11 +204,41 @@ fn header(
         label,
         Color32::WHITE,
     );
-    if title.clicked() {
-        action = Some(Action::Select);
+    if title.double_clicked_by(PointerButton::Primary) {
+        action = Some(Action::ToggleCollapse);
     }
 
     egui::InnerResponse::new(action, bar)
+}
+
+fn settings_menu(ui: &mut egui::Ui, collapsed: bool) -> Option<Action> {
+    let button = ui
+        .add_sized([HEADER_BUTTON; 2], icon_button(ButtonIcon::Settings))
+        .accessible_name("Instrument settings")
+        .on_hover_text("Instrument settings");
+    egui::Popup::menu(&button)
+        .show(|ui| {
+            if ui.button("Edit Instrument…").clicked() {
+                ui.close();
+                return Some(Action::Edit);
+            }
+            let collapse = if collapsed {
+                "Expand Instrument"
+            } else {
+                "Collapse Instrument"
+            };
+            if ui.button(collapse).clicked() {
+                ui.close();
+                return Some(Action::ToggleCollapse);
+            }
+            ui.separator();
+            if ui.button("Remove from Rack").clicked() {
+                ui.close();
+                return Some(Action::Remove);
+            }
+            None
+        })
+        .and_then(|menu| menu.inner)
 }
 
 fn mounting_holes(

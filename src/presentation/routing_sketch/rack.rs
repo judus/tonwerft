@@ -610,22 +610,26 @@ impl Rack {
                     let instrument = &mut self.session.instruments[device.instrument];
                     ui.push_id(device.id, |ui| {
                         let label = instrument.label().to_owned();
-                        let colors = device_panel::Colors::new(
-                            finish,
-                            instrument.diagram.appearance.color,
-                            self.session.selected == Some(device.id),
-                        );
+                        let colors =
+                            device_panel::Colors::new(finish, instrument.diagram.appearance.color);
+                        let performance = self.performance.entry(device.id).or_default();
+                        let keyboard_selected = matches!(
+                            performance.prepared(&instrument.diagram.graph),
+                            Prepared::Keyboard(_)
+                        )
+                        .then_some(self.session.selected == Some(device.id));
                         let header = device_panel::show(
                             ui,
                             &label,
                             *device,
                             colors,
+                            keyboard_selected,
                             self.collapsed_devices.contains(&device.id),
                             |ui| {
                                 show_device_contents(
                                     ui,
                                     &mut instrument.diagram,
-                                    self.performance.entry(device.id).or_default(),
+                                    performance,
                                     device,
                                     &targets,
                                     finish,
@@ -651,23 +655,27 @@ impl Rack {
         {
             self.reveal_device = Some(id);
         } else if let Some((index, action)) = action {
-            let device = &mut self.session.devices[index];
-            match action {
-                DeviceAction::Select => self.session.selected = Some(device.id),
-                DeviceAction::Power => device.powered = !device.powered,
-                DeviceAction::ToggleCollapse => {
-                    if !self.collapsed_devices.remove(&device.id) {
-                        self.collapsed_devices.insert(device.id);
-                    }
+            self.apply_device_action(index, action);
+        }
+    }
+
+    fn apply_device_action(&mut self, index: usize, action: DeviceAction) {
+        let device = &mut self.session.devices[index];
+        match action {
+            DeviceAction::TargetKeyboard => self.session.selected = Some(device.id),
+            DeviceAction::Power => device.powered = !device.powered,
+            DeviceAction::ToggleCollapse => {
+                if !self.collapsed_devices.remove(&device.id) {
+                    self.collapsed_devices.insert(device.id);
                 }
-                DeviceAction::Edit => {
-                    self.status = None;
-                    self.session.edit(index);
-                }
-                DeviceAction::Remove => {
-                    self.collapsed_devices.remove(&device.id);
-                    self.session.remove(index);
-                }
+            }
+            DeviceAction::Edit => {
+                self.status = None;
+                self.session.edit(index);
+            }
+            DeviceAction::Remove => {
+                self.collapsed_devices.remove(&device.id);
+                self.session.remove(index);
             }
         }
     }

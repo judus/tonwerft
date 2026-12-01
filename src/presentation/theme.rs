@@ -17,11 +17,6 @@ pub(super) const AUDIO: Color32 = Color32::from_rgb(115, 177, 241);
 pub(super) const MODULATION: Color32 = Color32::from_rgb(98, 183, 255);
 pub(super) const MOD_ROUTE: Color32 = Color32::from_rgb(237, 150, 215);
 
-pub(super) const BUTTON_BORDER: Stroke = Stroke {
-    width: 1.0,
-    color: EDGE,
-};
-pub(super) const BUTTON_RADIUS: u8 = 2;
 pub(super) const CARD_RADIUS: u8 = 6;
 pub(super) const CARD_SHADOW: egui::epaint::Shadow = egui::epaint::Shadow {
     offset: [0, 4],

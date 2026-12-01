@@ -8,7 +8,7 @@ use super::rack_panel;
 
 use crate::{
     presentation::{
-        components::button,
+        components::{ButtonIcon, button, icon_button},
         keyboard::note_name,
         theme::{self, DeviceTheme},
     },
@@ -115,12 +115,19 @@ pub(super) fn show(
     ui.horizontal(|ui| {
         ui.strong("Step sequencer");
         if ui
-            .add_enabled(playable, button("Play").selected(*playing))
+            .add_enabled(playable, icon_button(ButtonIcon::Play).selected(*playing))
+            .accessible_name("Play sequence")
+            .on_hover_text("Play sequence")
             .clicked()
         {
             *playing = true;
         }
-        if ui.add_enabled(*playing, button("Stop")).clicked() {
+        if ui
+            .add_enabled(*playing, icon_button(ButtonIcon::Stop))
+            .accessible_name("Stop sequence")
+            .on_hover_text("Stop sequence")
+            .clicked()
+        {
             *playing = false;
         }
         ui.add(
