@@ -3,11 +3,11 @@
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense};
 use std::{collections::HashMap, time::Duration};
 
-use super::super::rack_panel::{self, GAP};
-use super::{Performance, Session};
+use super::super::rack_panel::{self, GAP, RackFrame};
+use super::{Device, Performance, Session};
 use crate::presentation::{
     components::{PanelBody, PanelSlots, control_button, readout},
-    theme::{self, DeviceTheme},
+    theme::{self, DeviceTheme, Finish},
 };
 
 const MIN_STRIP_WIDTH: f32 = 123.0;
@@ -16,6 +16,7 @@ const SILENCE_DB: f64 = -60.0;
 #[derive(Default)]
 pub(super) struct Panel {
     visible: bool,
+    collapsed: bool,
     clip_until: f64,
 }
 
@@ -32,15 +33,26 @@ impl Panel {
         ui: &mut egui::Ui,
         session: &mut Session,
         performance: &mut HashMap<usize, Performance>,
-        theme: &DeviceTheme,
+        finish: Finish,
         peaks: [f64; 2],
     ) {
         if !self.visible {
             return;
         }
 
+        let frame = RackFrame::new(finish, None);
+        let dock = RackFrame::dock("rack-mixer");
+        if self.collapsed {
+            dock.exact_size(RackFrame::DOCK_OVERHEAD).show(ui, |ui| {
+                frame.show_collapsible(ui, "Mixer", &mut self.collapsed, |_| {});
+            });
+            return;
+        }
+
+        let theme = finish.device();
         let master_width = PanelSlots::minimum_width(ui.painter(), "Master", MIN_STRIP_WIDTH, 0.0);
-        let channel_width = (ui.available_width() - 3.0 * GAP - master_width).max(0.0);
+        let channel_width =
+            (ui.available_width() - RackFrame::RAILS_WIDTH - 3.0 * GAP - master_width).max(0.0);
         let channels: Vec<_> = session
             .devices
             .iter_mut()
@@ -73,63 +85,74 @@ impl Panel {
         } else {
             0.0
         };
-        let overhead = 2.0 * GAP + scrollbar;
+        let overhead = RackFrame::DOCK_OVERHEAD + 2.0 * GAP + scrollbar;
         let height = (ui.available_height() - overhead).clamp(0.0, PanelSlots::HEIGHT);
-        egui::Panel::bottom("rack-mixer")
-            .exact_size(height + overhead)
-            .show_separator_line(false)
-            .frame(
+        dock.exact_size(height + overhead).show(ui, |ui| {
+            frame.show_collapsible(ui, "Mixer", &mut self.collapsed, |ui| {
                 egui::Frame::new()
-                    .fill(rack_panel::tray(theme))
-                    .inner_margin(GAP),
-            )
-            .show(ui, |ui| {
-                ui.spacing_mut().scroll = scroll;
-                let width = ui.available_width();
-                let channel_width = (width - master_width - GAP).max(0.0);
-                let (row, _) =
-                    ui.allocate_exact_size(egui::vec2(width, height + scrollbar), Sense::hover());
-                if channel_width > 0.0 && !channels.is_empty() {
-                    let bank =
-                        Rect::from_min_size(row.min, egui::vec2(channel_width, row.height()));
-                    let mut bank_ui = ui.new_child(egui::UiBuilder::new().max_rect(bank));
-                    bank_ui.set_clip_rect(ui.clip_rect().intersect(bank));
-                    egui::ScrollArea::horizontal()
-                        .id_salt("mixer-channels")
-                        .max_width(channel_width)
-                        .min_scrolled_width(0.0)
-                        .auto_shrink([false, true])
-                        .show(&mut bank_ui, |ui| {
-                            ui.spacing_mut().item_spacing.x = GAP;
-                            ui.horizontal_top(|ui| {
-                                for (channel, name, width) in channels {
-                                    let (bounds, _) = ui.allocate_exact_size(
-                                        egui::vec2(width, height),
-                                        Sense::hover(),
-                                    );
-                                    let slots = PanelSlots::new(bounds);
-                                    let mut controls = strip(ui, slots, name, theme, channel.id);
-                                    channel_controls(&mut controls, slots, channel, theme);
-                                }
-                            });
-                        });
-                }
-                let master_bounds = Rect::from_min_size(
-                    row.right_top() - egui::vec2(master_width, 0.0),
-                    egui::vec2(master_width, height),
-                );
-                let slots = PanelSlots::new(master_bounds);
-                let mut master = strip(ui, slots, "Master", theme, "master");
-                master_controls(
-                    &mut master,
-                    slots,
-                    &mut session.master_level,
-                    theme,
-                    peaks,
-                    now < self.clip_until,
-                );
+                    .fill(rack_panel::instrument_tray(finish))
+                    .inner_margin(GAP)
+                    .show(ui, |ui| {
+                        ui.spacing_mut().scroll = scroll;
+                        let width = ui.available_width();
+                        let (row, _) = ui.allocate_exact_size(
+                            egui::vec2(width, height + scrollbar),
+                            Sense::hover(),
+                        );
+                        let master_bounds = Rect::from_min_size(
+                            row.right_top() - egui::vec2(master_width, 0.0),
+                            egui::vec2(master_width, height),
+                        );
+                        let bank = Rect::from_min_max(
+                            row.min,
+                            egui::pos2(master_bounds.left() - GAP, row.bottom()),
+                        );
+                        channel_bank(ui, bank, height, channels, theme);
+                        let slots = PanelSlots::new(master_bounds);
+                        let mut master = strip(ui, slots, "Master", theme, "master");
+                        master_controls(
+                            &mut master,
+                            slots,
+                            &mut session.master_level,
+                            theme,
+                            peaks,
+                            now < self.clip_until,
+                        );
+                    });
             });
+        });
     }
+}
+
+fn channel_bank(
+    ui: &mut egui::Ui,
+    bank: Rect,
+    height: f32,
+    channels: Vec<(&mut Device, &str, f32)>,
+    theme: &DeviceTheme,
+) {
+    if bank.width() <= 0.0 || channels.is_empty() {
+        return;
+    }
+    let mut bank_ui = ui.new_child(egui::UiBuilder::new().max_rect(bank));
+    bank_ui.set_clip_rect(ui.clip_rect().intersect(bank));
+    egui::ScrollArea::horizontal()
+        .id_salt("mixer-channels")
+        .max_width(bank.width())
+        .min_scrolled_width(0.0)
+        .auto_shrink([false, true])
+        .show(&mut bank_ui, |ui| {
+            ui.spacing_mut().item_spacing.x = GAP;
+            ui.horizontal_top(|ui| {
+                for (channel, name, width) in channels {
+                    let (bounds, _) =
+                        ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
+                    let slots = PanelSlots::new(bounds);
+                    let mut controls = strip(ui, slots, name, theme, channel.id);
+                    channel_controls(&mut controls, slots, channel, theme);
+                }
+            });
+        });
 }
 
 fn strip(
@@ -154,7 +177,7 @@ fn strip(
 fn channel_controls(
     ui: &mut egui::Ui,
     slots: PanelSlots,
-    channel: &mut super::Device,
+    channel: &mut Device,
     theme: &DeviceTheme,
 ) {
     let mix = &mut channel.mix;

@@ -1,6 +1,8 @@
 //! Shared surfaces for the instrument rack and its performance controls.
 
-use eframe::egui::{self, Color32, FontId, Rect, Vec2};
+mod frame;
+
+use eframe::egui::{self, Color32, FontId, Rect};
 
 use crate::presentation::{
     components::panel_material,
@@ -8,8 +10,10 @@ use crate::presentation::{
 };
 
 pub(super) use crate::presentation::components::panel_face as face;
+pub(super) use frame::RackFrame;
 
-pub(super) const GAP: f32 = 5.0;
+const GAP_POINTS: i8 = 5;
+pub(super) const GAP: f32 = GAP_POINTS as f32;
 pub(super) const FACEPLATE_INSET: f32 = GAP;
 const HEADER: f32 = 24.0;
 const PADDING: f32 = 7.0;
@@ -30,10 +34,10 @@ pub(super) fn paint(
     title: &str,
 ) -> Rect {
     let header = Rect::from_min_size(bounds.min, egui::vec2(bounds.width(), HEADER));
-    panel_material::paint(
+    let contents = paint_body(
         painter,
         Rect::from_min_max(header.left_bottom(), bounds.max),
-        face(device),
+        device,
     );
     panel_material::paint(
         painter,
@@ -53,10 +57,12 @@ pub(super) fn paint(
         label,
         theme::TEXT,
     );
-    Rect::from_min_max(
-        bounds.min + egui::vec2(PADDING, HEADER + PADDING),
-        bounds.max - Vec2::splat(PADDING),
-    )
+    contents
+}
+
+pub(super) fn paint_body(painter: &egui::Painter, bounds: Rect, device: &DeviceTheme) -> Rect {
+    panel_material::paint(painter, bounds, face(device));
+    bounds.shrink(PADDING)
 }
 
 pub(super) fn style_faders(ui: &mut egui::Ui, device: &DeviceTheme) {

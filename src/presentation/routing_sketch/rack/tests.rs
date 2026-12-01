@@ -9,6 +9,15 @@ fn render(
     context: &egui::Context,
     events: Vec<Event>,
 ) -> (FullOutput, InputFrame) {
+    render_at(rack, context, events, None)
+}
+
+fn render_at(
+    rack: &mut Rack,
+    context: &egui::Context,
+    events: Vec<Event>,
+    time: Option<f64>,
+) -> (FullOutput, InputFrame) {
     let mut playback = InputFrame::default();
     let mut output = context.run_ui(
         egui::RawInput {
@@ -17,6 +26,7 @@ fn render(
                 egui::vec2(700.0, 6800.0),
             )),
             events,
+            time,
             ..Default::default()
         },
         |ui| playback = rack.show(ui, Finish::default(), None, [0.0; 2]),
@@ -212,6 +222,56 @@ fn only_the_keyboard_button_changes_the_target_without_retinting_the_headers() -
 }
 
 #[test]
+fn the_collapsed_keyboard_keeps_computer_key_releases_and_routing() -> anyhow::Result<()> {
+    use super::{Edge, Note, NoteSource};
+
+    let context = egui::Context::default();
+    theme::configure(&context);
+    let mut rack = Rack::default();
+    let device = rack.session.devices[0].id;
+    let c4 = Note::new(60).map_err(anyhow::Error::msg)?;
+    let event = |pressed| Event::Key {
+        key: egui::Key::A,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+
+    render(&mut rack, &context, Vec::new());
+    let (expanded, playing) = render(&mut rack, &context, vec![event(true)]);
+    let title = "KEYBOARD · 2-XM";
+    let open_bar = header_bar(&expanded, title)?.rect;
+    assert_eq!(playing.notes, [(NoteSource::Keys, Edge::press(c4))]);
+    click(&mut rack, &context, open_bar.center());
+    assert!(!rack.keyboard_collapsed);
+    click(&mut rack, &context, open_bar.center());
+
+    let (collapsed, released) = render(&mut rack, &context, vec![event(false)]);
+    let closed_bar = header_bar(&collapsed, title)?.rect;
+    assert!(closed_bar.top() > open_bar.top());
+    assert!(label_position(&collapsed, "Performance").is_none());
+    assert_eq!(released.keyboard, Some(device));
+    assert_eq!(released.notes, [(NoteSource::Keys, Edge::Off(c4))]);
+    let after_double_click = context.input(|input| input.time) + 0.5;
+    let (_, playing_hidden) = render_at(
+        &mut rack,
+        &context,
+        vec![event(true)],
+        Some(after_double_click),
+    );
+    assert_eq!(playing_hidden.notes, [(NoteSource::Keys, Edge::press(c4))]);
+    click(&mut rack, &context, closed_bar.center());
+    click(&mut rack, &context, closed_bar.center());
+
+    let (reopened, released) = render(&mut rack, &context, vec![event(false)]);
+    assert_eq!(header_bar(&reopened, title)?.rect, open_bar);
+    assert!(label_position(&reopened, "Performance").is_some());
+    assert_eq!(released.notes, [(NoteSource::Keys, Edge::Off(c4))]);
+    Ok(())
+}
+
+#[test]
 fn rack_header_power_and_settings_menu_control_the_instrument() -> anyhow::Result<()> {
     let context = egui::Context::default();
     theme::configure(&context);
@@ -279,10 +339,14 @@ fn the_tinted_header_and_lip_align_with_the_faceplate_inside_neutral_rails() -> 
     let header = rectangles()
         .find(|rect| rect.rect.contains(center) && (rect.rect.height() - 42.0).abs() < 0.1)
         .context("Missing title bar surface")?;
+    let frame = rectangles()
+        .find(|rect| rect.fill == theme::PANEL && rect.rect.contains_rect(header.rect))
+        .context("Missing neutral instrument frame")?;
     let lip = rectangles()
         .find(|rect| {
             rect.rect.x_range() == header.rect.x_range()
                 && rect.rect.top() > header.rect.bottom()
+                && frame.rect.contains_rect(rect.rect)
                 && (rect.rect.height() - 6.0).abs() < 0.1
         })
         .context("Missing bottom lip")?;
@@ -298,13 +362,6 @@ fn the_tinted_header_and_lip_align_with_the_faceplate_inside_neutral_rails() -> 
     );
     assert_ne!(header.fill, section_header.fill);
     assert_ne!(header.fill, theme::PANEL);
-    let frame = rectangles()
-        .find(|rect| {
-            rect.fill == theme::PANEL
-                && rect.rect.contains_rect(header.rect)
-                && rect.rect.contains_rect(lip.rect)
-        })
-        .context("Missing neutral instrument frame")?;
     let tray = rectangles()
         .find(|rect| {
             (rect.rect.top() - header.rect.bottom()).abs() < 0.1
@@ -345,27 +402,31 @@ fn rack_rails_reach_the_viewport_and_use_the_faceplate_gap() -> anyhow::Result<(
         .extend(rack.session.devices.iter().map(|device| device.id));
     let (output, _) = render(&mut rack, &context, Vec::new());
     let frame = |name| {
-        let center = label_position(&output, name).context("Missing instrument label")?;
+        let header = header_bar(&output, name)?;
         output
             .shapes
             .iter()
             .find_map(|shape| match &shape.shape {
                 Shape::Rect(rect)
-                    if rect.fill == theme::PANEL
-                        && rect.rect.contains(center)
-                        && (rect.rect.height() - 48.0).abs() < 0.1 =>
+                    if rect.fill == theme::PANEL && rect.rect.contains_rect(header.rect) =>
                 {
                     Some(rect.rect)
                 }
                 _ => None,
             })
-            .context("Missing instrument frame")
+            .context("Missing rack frame")
     };
 
     let top = frame("2-XM")?;
     let bottom = frame("BASS")?;
+    let keyboard = frame("KEYBOARD · BASS")?;
     assert_eq!(top.x_range(), egui::Rangef::new(0.0, 700.0));
     assert_eq!(top.x_range(), bottom.x_range());
+    assert_eq!(top.x_range(), keyboard.x_range());
+    assert_eq!(
+        header_bar(&output, "2-XM")?.rect.x_range(),
+        header_bar(&output, "KEYBOARD · BASS")?.rect.x_range()
+    );
     assert!((bottom.top() - top.bottom() - super::rack_panel::GAP).abs() < 0.1);
     Ok(())
 }

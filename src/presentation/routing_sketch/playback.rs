@@ -9,7 +9,7 @@ use crate::{
     performance::Wheels,
     presentation::{
         keyboard::KeysView,
-        theme::{self, DeviceTheme},
+        theme::{self, Finish},
     },
 };
 
@@ -53,7 +53,7 @@ impl Performance {
         &mut self,
         ui: &mut egui::Ui,
         graph: &mut InstrumentGraph,
-        deck: Option<(&DeviceTheme, &str)>,
+        deck: Option<Finish>,
         held: &[u8],
     ) -> KeysView {
         let stacked =

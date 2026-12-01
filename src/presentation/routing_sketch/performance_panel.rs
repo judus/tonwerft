@@ -9,11 +9,11 @@ use crate::{
     presentation::{
         components::{button, control_button},
         keyboard,
-        theme::{self, DeviceTheme},
+        theme::{self, DeviceTheme, Finish},
     },
 };
 
-const DECK_HEIGHT: f32 = 158.0;
+pub(super) const DECK_HEIGHT: f32 = 158.0;
 const FADER_HEIGHT: f32 = 44.0;
 const FADER_ROW_HEIGHT: f32 = 72.0;
 const VOICE_BUTTON_HEIGHT: f32 = 20.0;
@@ -26,7 +26,7 @@ enum FaderStyle<'a> {
 
 pub(super) fn show(
     ui: &mut egui::Ui,
-    deck: Option<(&DeviceTheme, &str)>,
+    deck: Option<Finish>,
     voices: &mut VoiceCount,
     wheels: &mut Wheels,
     layout: &mut KeyboardLayout,
@@ -34,8 +34,8 @@ pub(super) fn show(
     held: &[u8],
 ) -> keyboard::KeysView {
     let show_modes = stacked || layout.mode != KeyboardMode::Stack;
-    if let Some(deck) = deck {
-        return show_rack(ui, deck, voices, wheels, layout, show_modes, held);
+    if let Some(finish) = deck {
+        return show_deck(ui, finish, voices, wheels, layout, show_modes, held);
     }
     ui.horizontal(|ui| {
         if layout.active_pads().is_none() {
@@ -60,22 +60,22 @@ pub(super) fn show(
     }
 }
 
-fn show_rack(
+fn show_deck(
     ui: &mut egui::Ui,
-    surface: (&DeviceTheme, &str),
+    finish: Finish,
     voices: &mut VoiceCount,
     wheels: &mut Wheels,
     layout: &mut KeyboardLayout,
     show_modes: bool,
     held: &[u8],
 ) -> keyboard::KeysView {
-    let (device, title) = surface;
+    let device = finish.device();
     let gaps = rack_panel::GAP;
     let (deck, painter) = ui.allocate_painter(
         egui::vec2(ui.available_width(), DECK_HEIGHT),
         Sense::hover(),
     );
-    painter.rect_filled(deck.rect, 0, rack_panel::tray(device));
+    painter.rect_filled(deck.rect, 0, rack_panel::instrument_tray(finish));
     let inner = deck.rect.shrink(gaps);
     let left_width = (inner.width() * 0.23).clamp(124.0, 192.0);
     let left = Rect::from_min_size(inner.min, egui::vec2(left_width, inner.height()));
@@ -137,7 +137,7 @@ fn show_rack(
             );
         }
     }
-    let keys = rack_panel::paint(&painter, key_bed, device, title);
+    let keys = rack_panel::paint_body(&painter, key_bed, device);
     let mut key_ui = ui.new_child(UiBuilder::new().id_salt("rack-keys").max_rect(keys));
     if let Some(notes) = layout.active_pads() {
         keyboard::show_pads(&mut key_ui, notes, held, keys.height(), device.accent)

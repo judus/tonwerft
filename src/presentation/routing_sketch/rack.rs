@@ -12,7 +12,11 @@ use anyhow::{Result, ensure};
 use eframe::egui::{self, RichText};
 
 use super::{
-    editor::Editor, examples, instrument_view, model::Diagram, playback::Performance, rack_panel,
+    editor::Editor,
+    examples, instrument_view,
+    model::Diagram,
+    playback::Performance,
+    rack_panel::{self, RackFrame},
     sequence_panel, sound_lab,
 };
 use crate::{
@@ -40,6 +44,7 @@ pub(in crate::presentation) struct Rack {
     confirm_discard: bool,
     reveal_device: Option<usize>,
     collapsed_devices: HashSet<usize>,
+    keyboard_collapsed: bool,
     mixer: mixer::Panel,
     #[cfg(target_os = "linux")]
     midi_learn: midi::Learn,
@@ -59,6 +64,7 @@ impl Default for Rack {
             confirm_discard: false,
             reveal_device: None,
             collapsed_devices: HashSet::new(),
+            keyboard_collapsed: false,
             mixer: mixer::Panel::default(),
             #[cfg(target_os = "linux")]
             midi_learn: midi::Learn::default(),
@@ -319,42 +325,52 @@ impl Rack {
         }
         let mut notes = Vec::new();
         let rack_edges = ui.available_rect_before_wrap().x_range();
-        egui::CentralPanel::default().show(ui, |ui| {
-            let mut frame = egui::Frame::side_top_panel(ui.style());
-            if !self.editing() {
-                frame.inner_margin.left = 0;
-                frame.inner_margin.right = 0;
-            }
-            egui::Panel::bottom("rack-performance")
-                .frame(frame)
-                .show(ui, |ui| {
-                    self.keyboard(ui, finish, &mut notes);
-                });
-            if let Some(editor) = &mut self.session.editor {
-                self.performance
-                    .entry(DRAFT_DEVICE)
-                    .or_default()
-                    .show_sequence(
+        let mut workspace = egui::Frame::central_panel(ui.style());
+        if !self.editing() {
+            workspace.inner_margin.left = 0;
+            workspace.inner_margin.right = 0;
+        }
+        egui::CentralPanel::default()
+            .frame(workspace)
+            .show(ui, |ui| {
+                let keyboard_dock = if self.editing() {
+                    egui::Panel::bottom("rack-performance")
+                        .frame(egui::Frame::side_top_panel(ui.style()))
+                } else {
+                    let content_height = if self.keyboard_collapsed {
+                        0.0
+                    } else {
+                        performance_panel::DECK_HEIGHT
+                    };
+                    RackFrame::dock("rack-performance")
+                        .exact_size(RackFrame::DOCK_OVERHEAD + content_height)
+                };
+                keyboard_dock.show(ui, |ui| self.keyboard(ui, finish, &mut notes));
+                if let Some(editor) = &mut self.session.editor {
+                    self.performance
+                        .entry(DRAFT_DEVICE)
+                        .or_default()
+                        .show_sequence(
+                            ui,
+                            &mut editor.diagram.graph,
+                            step_for(playhead, DRAFT_DEVICE),
+                        );
+                    self.show_editor(ui, finish);
+                } else {
+                    self.mixer.dock(
                         ui,
-                        &mut editor.diagram.graph,
-                        step_for(playhead, DRAFT_DEVICE),
+                        &mut self.session,
+                        &mut self.performance,
+                        finish,
+                        master_peaks,
                     );
-                self.show_editor(ui, finish);
-            } else {
-                self.mixer.dock(
-                    ui,
-                    &mut self.session,
-                    &mut self.performance,
-                    finish.device(),
-                    master_peaks,
-                );
-                ui.shrink_clip_rect(egui::Rect::from_x_y_ranges(
-                    rack_edges,
-                    ui.available_rect_before_wrap().y_range(),
-                ));
-                self.show_rack(ui, finish, playhead);
-            }
-        });
+                    ui.shrink_clip_rect(egui::Rect::from_x_y_ranges(
+                        rack_edges,
+                        ui.available_rect_before_wrap().y_range(),
+                    ));
+                    self.show_rack(ui, finish, playhead);
+                }
+            });
         self.discard_dialog(ui);
         #[cfg(target_os = "linux")]
         self.show_midi_learn(ui);
@@ -407,21 +423,26 @@ impl Rack {
                     "Keyboard"
                 };
                 let title = format!("{label} · {name}");
-                let deck = if id == DRAFT_DEVICE {
-                    ui.label(RichText::new(title.as_str()).small());
-                    None
-                } else {
-                    Some((finish.device(), title.as_str()))
-                };
                 let held = self.keys.held(ui, pads);
-                let keys = performance.show_keyboard(ui, graph, deck, held);
+                let keys = if id == DRAFT_DEVICE {
+                    ui.label(RichText::new(title.as_str()).small());
+                    Some(performance.show_keyboard(ui, graph, None, held))
+                } else {
+                    RackFrame::new(finish, None).show_collapsible(
+                        ui,
+                        &title,
+                        &mut self.keyboard_collapsed,
+                        |ui| performance.show_keyboard(ui, graph, Some(finish), held),
+                    )
+                };
                 notes.extend(
                     self.keys
                         .take_edges()
                         .into_iter()
                         .map(|edge| (NoteSource::Keys, edge)),
                 );
-                for next in keys.changes.into_iter().chain([keys.pointer]) {
+                let (changes, pointer) = keys.map_or_default(|keys| (keys.changes, keys.pointer));
+                for next in changes.into_iter().chain([pointer]) {
                     if self.pointer != next {
                         if let Some(old) = self.pointer {
                             notes.push((NoteSource::Pointer, Edge::Off(old)));
@@ -445,18 +466,26 @@ impl Rack {
             "Keyboard · selected instrument is off"
         };
         self.clear_keyboard();
-        let mut graph = crate::instrument::InstrumentGraph::default();
-        ui.add_enabled_ui(false, |ui| {
-            performance_panel::show(
-                ui,
-                Some((finish.device(), unavailable)),
-                &mut graph.voices,
-                &mut crate::performance::Wheels::default(),
-                &mut graph.keyboard,
-                false,
-                &[],
-            );
-        });
+        let frame = RackFrame::new(finish, None);
+        let disabled_deck = |ui: &mut egui::Ui| {
+            let mut graph = crate::instrument::InstrumentGraph::default();
+            ui.add_enabled_ui(false, |ui| {
+                performance_panel::show(
+                    ui,
+                    Some(finish),
+                    &mut graph.voices,
+                    &mut crate::performance::Wheels::default(),
+                    &mut graph.keyboard,
+                    false,
+                    &[],
+                );
+            });
+        };
+        if self.editing() {
+            frame.show(ui, unavailable, false, |_| (), disabled_deck);
+        } else {
+            frame.show_collapsible(ui, unavailable, &mut self.keyboard_collapsed, disabled_deck);
+        }
     }
 
     fn audio_frame(&mut self) -> InputFrame {
@@ -610,8 +639,7 @@ impl Rack {
                     let instrument = &mut self.session.instruments[device.instrument];
                     ui.push_id(device.id, |ui| {
                         let label = instrument.label().to_owned();
-                        let colors =
-                            device_panel::Colors::new(finish, instrument.diagram.appearance.color);
+                        let frame = RackFrame::new(finish, instrument.diagram.appearance.color);
                         let performance = self.performance.entry(device.id).or_default();
                         let keyboard_selected = matches!(
                             performance.prepared(&instrument.diagram.graph),
@@ -622,7 +650,7 @@ impl Rack {
                             ui,
                             &label,
                             *device,
-                            colors,
+                            &frame,
                             keyboard_selected,
                             self.collapsed_devices.contains(&device.id),
                             |ui| {
