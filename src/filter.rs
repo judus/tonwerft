@@ -108,6 +108,10 @@ impl Settings {
         })
     }
 
+    pub(crate) fn set_cutoff_hz(&mut self, hz: f64) {
+        self.cutoff_hz = hz;
+    }
+
     pub(crate) fn with_wheel_depths(mut self, depths: Wheels) -> Self {
         self.wheel_depths = depths;
         self

@@ -7,7 +7,7 @@ use crate::{
     effects::Processor,
     generator::{Note, SampleRate},
     instrument::{InstrumentGraph, ModuleSettings, Prepared, document::InstrumentFile},
-    performance::Wheels,
+    performance::{Velocity, Wheels},
     playback::{LIVE_KEYS, Playback},
 };
 
@@ -30,7 +30,16 @@ impl Instrument {
         })
     }
 
-    /// Prepare the instrument for offline stereo rendering at the given sample rate.
+    /// Return the authored cutoff of a filter module, in Hz.
+    #[must_use]
+    pub fn filter_cutoff(&self, module: usize) -> Option<f64> {
+        match self.graph.modules.get(module) {
+            Some(ModuleSettings::Filter(settings)) => Some(settings.cutoff_hz()),
+            _ => None,
+        }
+    }
+
+    /// Prepare the instrument for stereo rendering at the given sample rate.
     ///
     /// # Errors
     ///
@@ -117,6 +126,32 @@ impl InstrumentPlayer<'_> {
     /// Returns an error for a sequenced instrument or an invalid MIDI note number.
     pub fn note_on(&mut self, note: u8) -> Result<()> {
         self.note(note, crate::playback::Edge::press)
+    }
+
+    /// Start a keyboard note with MIDI strike velocity at the next render frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a sequenced instrument, an invalid note, or a velocity outside 1–127.
+    pub fn note_on_with_velocity(&mut self, note: u8, velocity: u8) -> Result<()> {
+        let velocity =
+            Velocity::from_midi(velocity).context("Velocity must be between 1 and 127")?;
+        self.note(note, |note| {
+            crate::playback::Edge::with_velocity(note, velocity)
+        })
+    }
+
+    /// Set a live filter's cutoff in Hz, using its index in the instrument document.
+    ///
+    /// The setting applies to current and future voices until the live configuration is reset.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a missing filter, a sequenced instrument, or an invalid frequency.
+    pub fn set_filter_cutoff(&mut self, module: usize, hz: f64) -> Result<()> {
+        self.controller
+            .set_filter_cutoff(module, hz)
+            .map_err(anyhow::Error::msg)
     }
 
     /// Release a note started with [`Self::note_on`] at the next render frame.

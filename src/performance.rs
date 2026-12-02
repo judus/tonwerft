@@ -52,7 +52,6 @@ impl Default for Velocity {
 }
 
 impl Velocity {
-    #[cfg(all(feature = "desktop", target_os = "linux"))]
     pub(crate) fn from_midi(value: u8) -> Option<Self> {
         (1..=127).contains(&value).then_some(Self(value))
     }

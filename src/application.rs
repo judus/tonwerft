@@ -376,6 +376,26 @@ impl<S: ControlSink> Controller<S> {
         })
     }
 
+    pub(crate) fn set_filter_cutoff(&mut self, module: usize, hz: f64) -> Result<(), &'static str> {
+        let hz = self.sample_rate.modulated_hz(hz, 20.0)?;
+        let Command::Live(mut live) = self.control else {
+            return Err("A live filter requires an active instrument");
+        };
+        let mut found = false;
+        for layer in live.layers.iter_mut().flatten() {
+            if let Some(crate::voice_graph::Stage::Filter { settings, .. }) =
+                layer.graph.stage_mut(module)
+            {
+                settings.set_cutoff_hz(hz);
+                found = true;
+            }
+        }
+        if !found {
+            return Err("The filter module is outside the playable signal path");
+        }
+        self.publish(&Command::Live(live))
+    }
+
     fn publish(&mut self, control: &Command) -> Result<(), &'static str> {
         if *control != self.control {
             self.sink.publish(control)?;

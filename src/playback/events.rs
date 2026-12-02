@@ -16,10 +16,11 @@ pub(crate) struct Press {
 
 impl Edge {
     pub(crate) fn press(note: Note) -> Self {
-        Self::On(Press {
-            note,
-            velocity: Velocity::default(),
-        })
+        Self::with_velocity(note, Velocity::default())
+    }
+
+    pub(crate) fn with_velocity(note: Note, velocity: Velocity) -> Self {
+        Self::On(Press { note, velocity })
     }
 }
 

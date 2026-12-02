@@ -72,7 +72,7 @@ impl AudioControls {
     pub(crate) fn send(&mut self, command: RackMessage) -> Result<(), &'static str> {
         self.reclaim();
         self.input.push(command).map_err(
-            |_| "Audio control queue is full. Playback must stop; restart MadSynth to resume.",
+            |_| "Audio control queue is full. Choose Audio → Reconnect Default Output to resume.",
         )
     }
 
@@ -111,7 +111,7 @@ impl MidiOutput {
         let frame = self.state.next_block.load(Ordering::Acquire);
         self.events.push(TimedMidi { frame, event }).map_err(|_| {
             self.fail();
-            "MIDI input overflow. Restart MadSynth to reconnect MIDI."
+            "MIDI input overflow. Choose Audio → Reconnect Default Output to reconnect MIDI."
         })
     }
 
@@ -292,7 +292,7 @@ impl Default for StreamState {
 
 /// Owns the native stream and its terminal-error receiver.
 pub(crate) struct AudioOutput {
-    stream: Option<cpal::Stream>,
+    _stream: cpal::Stream,
     errors: rtrb::Consumer<cpal::Error>,
     state: Arc<StreamState>,
     description: String,
@@ -343,7 +343,7 @@ impl AudioOutput {
             .context("Cannot start the audio output stream")?;
         Ok((
             Self {
-                stream: Some(stream),
+                _stream: stream,
                 errors,
                 state,
                 description,
@@ -351,13 +351,6 @@ impl AudioOutput {
             },
             input,
         ))
-    }
-
-    /// Destroy native stream resources on the application thread after a fatal error.
-    pub(crate) fn stop(&mut self) {
-        drop(self.stream.take());
-        self.state.step.store(STOPPED, Ordering::Relaxed);
-        self.state.rack_position.store(0, Ordering::Relaxed);
     }
 
     pub(crate) fn status(&self) -> Cow<'_, str> {
@@ -408,17 +401,19 @@ impl AudioOutput {
             return None;
         }
         if fault == 3 {
-            return Some("A routed note exceeded the audio output's Nyquist limit. Restart MadSynth to resume.".into());
+            return Some("A routed note exceeded the audio output's Nyquist limit.".into());
         }
         if fault == 2 {
-            return Some("Audio error-reporting contract failed: terminal error queue was full. Restart MadSynth.".into());
+            return Some(
+                "Audio error-reporting contract failed: terminal error queue was full.".into(),
+            );
         }
         match self.errors.pop() {
             Ok(error) => Some(format!(
-                "Audio output failed: {error}. Restart MadSynth to reconnect."
+                "Audio output failed: {error}."
             )),
             Err(rtrb::PopError::Empty) => {
-                Some("Audio error-reporting contract failed: terminal stream failure has no queued error. Restart MadSynth.".into())
+                Some("Audio error-reporting contract failed: terminal stream failure has no queued error.".into())
             }
         }
     }

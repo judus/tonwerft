@@ -219,6 +219,14 @@ impl<O: Copy, F: Copy> Plan<O, F> {
         self.nodes[..self.length].iter().flatten()
     }
 
+    pub(crate) fn stage_mut(&mut self, id: usize) -> Option<&mut Stage<O, F>> {
+        self.nodes[..self.length]
+            .iter_mut()
+            .flatten()
+            .find(|node| node.id == id)
+            .map(|node| &mut node.stage)
+    }
+
     pub(crate) fn try_map<A: Copy, B: Copy>(
         &self,
         mut oscillator: impl FnMut(O) -> Result<A, &'static str>,

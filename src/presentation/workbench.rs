@@ -10,6 +10,7 @@ use crate::playback::rack::{InputFrame, Playheads, mix::Meters};
 pub(crate) struct Workbench {
     rack: Rack,
     finish: theme::Finish,
+    reconnect_audio: bool,
     #[cfg(target_os = "linux")]
     midi_request: Option<Selection>,
 }
@@ -31,6 +32,14 @@ impl Workbench {
         );
         self.status_bar(ui, status);
         self.rack.show(ui, self.finish, playheads, meters)
+    }
+
+    pub(crate) fn take_audio_reconnect(&mut self) -> bool {
+        std::mem::take(&mut self.reconnect_audio)
+    }
+
+    pub(crate) fn stop_performance(&mut self) {
+        self.rack.stop_performance();
     }
 
     #[cfg(target_os = "linux")]
@@ -64,6 +73,12 @@ impl Workbench {
                             ui.menu_button("Rack", |ui| self.rack.rack_menu(ui));
                         }
                         ui.menu_button("View", |ui| self.view_menu(ui));
+                        ui.menu_button("Audio", |ui| {
+                            if ui.button("Reconnect Default Output").clicked() {
+                                self.reconnect_audio = true;
+                                ui.close();
+                            }
+                        });
                         #[cfg(target_os = "linux")]
                         if let Some(selection) = ui
                             .menu_button("MIDI", |ui| midi_menu(ui, midi, &mut self.rack))

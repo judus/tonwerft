@@ -1,3 +1,7 @@
+[workspace]
+members = ["forge/vst3/bridge"]
+default-members = ["."]
+
 [package]
 name = "madsynth"
 version = "0.1.0"

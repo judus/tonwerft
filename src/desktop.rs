@@ -6,7 +6,7 @@ use eframe::egui;
 ///
 /// # Errors
 ///
-/// Returns an error when an audio stream or window cannot be opened.
+/// Returns an error when the native window fails to open.
 pub fn run_desktop() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().nth(1).is_some() {
         return Err("Usage: madsynth".into());
@@ -24,10 +24,7 @@ pub fn run_desktop() -> Result<(), Box<dyn std::error::Error>> {
         options,
         Box::new(|cc| {
             crate::presentation::configure(&cc.egui_ctx);
-            let app = crate::app::MadSynthApp::open(
-                #[cfg(target_os = "linux")]
-                &cc.egui_ctx,
-            )?;
+            let app = crate::app::MadSynthApp::open(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
     )?;

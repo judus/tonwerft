@@ -460,6 +460,12 @@ impl Rack {
         })
     }
 
+    pub(in crate::presentation) fn stop_performance(&mut self) {
+        self.transport.playing = false;
+        self.performance.values_mut().for_each(Performance::stop);
+        self.clear_keyboard();
+    }
+
     fn clear_keyboard(&mut self) {
         self.keys.clear();
         self.keys.take_edges();

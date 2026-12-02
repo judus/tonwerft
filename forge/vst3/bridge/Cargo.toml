@@ -1,0 +1,19 @@
+[package]
+name = "madsynth-bass-bridge"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+cxx = "=1.0.194"
+madsynth = { path = "../../..", default-features = false }
+
+[build-dependencies]
+cxx-build = "=1.0.194"
+
+[lints.rust]
+unsafe_code = "deny"

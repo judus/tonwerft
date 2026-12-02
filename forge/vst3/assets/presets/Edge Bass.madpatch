@@ -1,0 +1,217 @@
+{
+  "format": "madsynth.patch",
+  "version": 2,
+  "instrument": "fadce012-f213-4cc7-bcc8-c9249c047101",
+  "settings": {
+    "voices": 4,
+    "keyboard": {
+      "mode": "stack",
+      "split_at": 60,
+      "unison": false,
+      "spread": false,
+      "detune": 12,
+      "priority": "latest"
+    },
+    "modules": [
+      {
+        "node": "Keyboard",
+        "settings": {
+          "type": "keyboard"
+        }
+      },
+      {
+        "node": "Note to pitch",
+        "settings": {
+          "type": "note_to_pitch",
+          "settings": {
+            "glide_ms": 0.0,
+            "cents": 0.0
+          }
+        }
+      },
+      {
+        "node": "Oscillator",
+        "settings": {
+          "type": "oscillator",
+          "settings": {
+            "shape": "saw",
+            "pitch": 0.67121136,
+            "phase": 0.5,
+            "sync_enabled": true,
+            "detune": 0.0,
+            "transpose": -12,
+            "pulse_width": 0.5,
+            "pulse_mix": 0.5,
+            "level": 0.8
+          }
+        }
+      },
+      {
+        "node": "LFO",
+        "settings": {
+          "type": "lfo",
+          "settings": {
+            "shape": "sine",
+            "rate": 0.46275643,
+            "phase": 0.0,
+            "depth": 1.0
+          }
+        }
+      },
+      {
+        "node": "Filter",
+        "settings": {
+          "type": "filter",
+          "settings": {
+            "cutoff": 0.759584533650943,
+            "resonance": 0.18,
+            "response": "low_high",
+            "low_high": 0.0
+          }
+        }
+      },
+      {
+        "node": "Level / pan",
+        "settings": {
+          "type": "level_pan",
+          "settings": {
+            "level": 1.0,
+            "pan": 0.5
+          }
+        }
+      },
+      {
+        "node": "Master output",
+        "settings": {
+          "type": "master"
+        }
+      },
+      {
+        "node": "Envelope",
+        "settings": {
+          "type": "envelope",
+          "settings": {
+            "attack": 0.2703455,
+            "decay": 0.6220731,
+            "sustain": 0.75,
+            "release": 0.48,
+            "curve": "linear",
+            "fast": false
+          }
+        }
+      }
+    ],
+    "cables": [
+      {
+        "source": {
+          "node": 0,
+          "port": 0
+        },
+        "target": {
+          "node": 1,
+          "port": 0
+        },
+        "amount": null
+      },
+      {
+        "source": {
+          "node": 1,
+          "port": 0
+        },
+        "target": {
+          "node": 2,
+          "port": 0
+        },
+        "amount": null
+      },
+      {
+        "source": {
+          "node": 2,
+          "port": 0
+        },
+        "target": {
+          "node": 4,
+          "port": 0
+        },
+        "amount": null
+      },
+      {
+        "source": {
+          "node": 4,
+          "port": 0
+        },
+        "target": {
+          "node": 5,
+          "port": 0
+        },
+        "amount": null
+      },
+      {
+        "source": {
+          "node": 5,
+          "port": 0
+        },
+        "target": {
+          "node": 6,
+          "port": 0
+        },
+        "amount": null
+      },
+      {
+        "source": {
+          "node": 0,
+          "port": 1
+        },
+        "target": {
+          "node": 7,
+          "port": 0
+        },
+        "amount": null
+      },
+      {
+        "source": {
+          "node": 7,
+          "port": 0
+        },
+        "target": {
+          "node": 5,
+          "port": 1
+        },
+        "amount": null
+      },
+      {
+        "source": {
+          "node": 0,
+          "port": 2
+        },
+        "target": {
+          "node": 2,
+          "port": 2
+        },
+        "amount": 2.0
+      },
+      {
+        "source": {
+          "node": 0,
+          "port": 3
+        },
+        "target": {
+          "node": 4,
+          "port": 1
+        },
+        "amount": 2.0
+      },
+      {
+        "source": {
+          "node": 3,
+          "port": 0
+        },
+        "target": {
+          "node": 4,
+          "port": 1
+        },
+        "amount": 1.0
+      }
+    ]
+  }
+}

@@ -19,68 +19,127 @@ use crate::{
 
 /// Composition root for the editor session, application control and native audio.
 pub(crate) struct MadSynthApp {
-    rack: RackControls,
-    audio: AudioOutput,
+    audio: Option<AudioSession>,
     workbench: Workbench,
     error: Option<String>,
+    #[cfg(target_os = "linux")]
+    midi_selection: crate::application::midi::Selection,
+}
+
+struct AudioSession {
+    output: AudioOutput,
+    rack: RackControls,
     #[cfg(target_os = "linux")]
     midi: crate::midi::MidiInput,
 }
 
-impl MadSynthApp {
-    pub(crate) fn open(
+impl AudioSession {
+    fn open(
         #[cfg(target_os = "linux")] context: &egui::Context,
+        #[cfg(target_os = "linux")] restore: crate::application::midi::Selection,
     ) -> anyhow::Result<Self> {
-        let (audio, controls) = AudioOutput::open()?;
+        let (output, controls) = AudioOutput::open()?;
         #[cfg(target_os = "linux")]
         let (midi, controls) = {
             let mut controls = controls;
-            let Some(input) = controls.midi.take() else {
-                unreachable!("Opening audio prepares MIDI ingress");
-            };
+            let input = controls
+                .midi
+                .take()
+                .ok_or_else(|| anyhow::anyhow!("Audio opened without MIDI ingress"))?;
             let context = context.clone();
-            (
-                crate::midi::MidiInput::start(input, move || context.request_repaint()),
-                controls,
-            )
+            let mut midi = crate::midi::MidiInput::start(input, move || context.request_repaint());
+            if restore != crate::application::midi::Selection::default() {
+                midi.select(restore);
+            }
+            (midi, controls)
         };
         Ok(Self {
-            rack: RackControls::new(controls, audio.sample_rate),
-            audio,
-            workbench: Workbench::default(),
-            error: None,
+            rack: RackControls::new(controls, output.sample_rate),
+            output,
             #[cfg(target_os = "linux")]
             midi,
         })
     }
 
-    fn stop_with_error(&mut self, error: String) {
-        self.audio.stop();
-        self.error = Some(error);
+    fn meters(&self) -> Meters {
+        Meters {
+            channels: self.rack.channel_peaks(),
+            master: self.output.take_master_peaks(),
+            aux: self.output.take_return_peaks(),
+        }
+    }
+}
+
+impl MadSynthApp {
+    pub(crate) fn open(context: &egui::Context) -> Self {
+        let mut app = Self {
+            audio: None,
+            workbench: Workbench::default(),
+            error: None,
+            #[cfg(target_os = "linux")]
+            midi_selection: crate::application::midi::Selection::default(),
+        };
+        app.reconnect(context);
+        app
+    }
+
+    fn end_audio(&mut self) {
+        // Release the old device first so an exclusive output can also be reopened.
+        drop(self.audio.take());
+        self.workbench.stop_performance();
+    }
+
+    fn reconnect(&mut self, context: &egui::Context) {
+        #[cfg(not(target_os = "linux"))]
+        let _ = context;
+        self.end_audio();
+        match AudioSession::open(
+            #[cfg(target_os = "linux")]
+            context,
+            #[cfg(target_os = "linux")]
+            self.midi_selection,
+        ) {
+            Ok(session) => {
+                self.audio = Some(session);
+                self.error = None;
+            }
+            Err(error) => self.error = Some(format!("Audio unavailable · {error:#}")),
+        }
     }
 }
 
 impl eframe::App for MadSynthApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        #[cfg(target_os = "linux")]
+        if let Some(error) = self
+            .audio
+            .as_mut()
+            .and_then(|audio| audio.output.poll_error())
         {
-            self.midi.refresh();
-            let controls = self.midi.take_controls();
-            self.workbench
-                .apply_midi_controls(&controls, self.midi.status.selection.port.is_some());
+            self.end_audio();
+            self.error = Some(error);
         }
 
-        if self.error.is_none()
-            && let Some(error) = self.audio.poll_error()
-        {
-            self.stop_with_error(error);
-        }
-        let playheads = self.audio.playheads();
-        let meters = Meters {
-            channels: self.rack.channel_peaks(),
-            master: self.audio.take_master_peaks(),
-            aux: self.audio.take_return_peaks(),
-        };
+        #[cfg(target_os = "linux")]
+        let midi =
+            self.audio
+                .as_mut()
+                .map_or_else(crate::application::midi::Status::default, |audio| {
+                    audio.midi.refresh();
+                    let status = &audio.midi.status;
+                    let controls = audio.midi.take_controls();
+                    self.workbench
+                        .apply_midi_controls(&controls, status.selection.port.is_some());
+                    status.clone()
+                });
+
+        let playheads = self
+            .audio
+            .as_ref()
+            .map_or_else(Default::default, |audio| audio.output.playheads());
+        let meters = self
+            .audio
+            .as_ref()
+            .map_or_else(Meters::default, AudioSession::meters);
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(
                 if playheads.instrument.is_some() || playheads.rack.is_some() {
@@ -89,26 +148,33 @@ impl eframe::App for MadSynthApp {
                     100
                 },
             ));
-        let status = self
-            .error
-            .as_deref()
-            .map_or_else(|| self.audio.status(), Cow::Borrowed);
+        let status = self.audio.as_ref().map_or_else(
+            || Cow::Borrowed(self.error.as_deref().unwrap_or("Audio unavailable")),
+            |audio| audio.output.status(),
+        );
         let frame = self.workbench.show(
             ui,
             &status,
             playheads,
             &meters,
             #[cfg(target_os = "linux")]
-            &self.midi.status,
+            &midi,
         );
-        if self.error.is_none()
-            && let Err(error) = self.rack.submit(frame)
-        {
-            self.stop_with_error(error.into());
-        }
+
         #[cfg(target_os = "linux")]
         if let Some(selection) = self.workbench.take_midi_request() {
-            self.midi.select(selection);
+            self.midi_selection = selection;
+            if let Some(audio) = &mut self.audio {
+                audio.midi.select(selection);
+            }
+        }
+        if self.workbench.take_audio_reconnect() {
+            self.reconnect(ui.ctx());
+        } else if let Some(audio) = &mut self.audio
+            && let Err(error) = audio.rack.submit(frame)
+        {
+            self.end_audio();
+            self.error = Some(error.into());
         }
     }
 }

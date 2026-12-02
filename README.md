@@ -20,7 +20,32 @@ cargo run --locked
 The app opens in the **Rack** with **2-XM** loaded. Click an instrument's keyboard
 icon to route the shared keyboard and wheels to it. Click and hold a key, or play C4 through
 B4 with A W S E D F T G Y H U J. Closing the window releases the audio device.
-Build a release executable with `cargo build --release --locked`.
+Build a release executable with `cargo build --release --locked`. Run
+`scripts/package-linux.sh /path/to/MadSynth-Linux-x86_64.tar.gz` to make the
+installable archive. See the [Linux preview instructions](docs/LINUX-PREVIEW.md)
+for setup and device recovery.
+
+## Forge Bass VST3
+
+Forge Bass is a working example of one instrument definition running in both
+the MadSynth rack and a DAW. The bundle has the rack faceplate definition and
+two MadSynth patches in `Contents/Resources`. Open the definition with
+**Rack → Add Instrument…** and choose **Open Patch File…** from the instrument’s
+settings menu to load either patch. A DAW can use its standard plug-in controls to play the same
+engine, automate **Filter cutoff**, and save the cutoff with the DAW project.
+
+Build with the [Steinberg VST3 SDK](https://github.com/steinbergmedia/vst3sdk)
+at commit `3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96` and its submodules,
+CMake 3.25 or newer, C++17 and the pinned Rust toolchain.
+
+```sh
+scripts/build-forge-bass.sh /path/to/vst3sdk /path/to/build
+scripts/check-forge-reaper.sh /path/to/reaper "/path/to/build/vst3/VST3/Release/Forge Bass.vst3" /tmp/forge-reaper-check
+```
+
+The build runs Steinberg's validator. The optional REAPER test uses a new DAW
+profile on the current display, renders using Dummy Audio and checks MIDI,
+cutoff automation and session recall. It requires Linux, REAPER and Python 3.
 
 ## Instruments
 
