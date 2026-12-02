@@ -1318,31 +1318,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
-name = "madsynth"
-version = "0.1.0"
-dependencies = [
- "alsa",
- "anyhow",
- "cpal",
- "eframe",
- "rfd",
- "rtrb",
- "serde",
- "serde_json",
- "tempfile",
- "uuid",
-]
-
-[[package]]
-name = "madsynth-bass-bridge"
-version = "0.1.0"
-dependencies = [
- "cxx",
- "cxx-build",
- "madsynth",
-]
-
-[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2565,6 +2540,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "baa693a8032d7e1cada7d0041e96126df243179ff061456783ac7f12bda4744c"
 dependencies = [
  "winnow",
+]
+
+[[package]]
+name = "tonwerft"
+version = "0.1.0"
+dependencies = [
+ "alsa",
+ "anyhow",
+ "cpal",
+ "eframe",
+ "rfd",
+ "rtrb",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
+name = "tonwerft-bass-bridge"
+version = "0.1.0"
+dependencies = [
+ "cxx",
+ "cxx-build",
+ "tonwerft",
 ]
 
 [[package]]

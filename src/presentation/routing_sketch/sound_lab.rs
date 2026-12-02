@@ -120,7 +120,7 @@ mod tests {
     fn example_round_trips_three_layers_and_the_shared_echo_routes() -> Result<()> {
         let patch = example();
         let directory = tempfile::tempdir()?;
-        let file = directory.path().join("sound lab.madinstrument");
+        let file = directory.path().join("sound lab.twi");
         save(&patch, &file)?;
         let restored = load(&file)?;
         let mixer = restored

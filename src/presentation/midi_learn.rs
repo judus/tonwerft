@@ -6,8 +6,8 @@ use crate::{application::midi::ControlTarget, instrument::controls::Parameter};
 
 use super::components::button;
 
-const INSTRUMENT: &str = "madsynth.midi.instrument";
-const MODULE: &str = "madsynth.midi.module";
+const INSTRUMENT: &str = "tonwerft.midi.instrument";
+const MODULE: &str = "tonwerft.midi.module";
 
 #[derive(Clone)]
 struct ModuleControl {
@@ -86,9 +86,9 @@ pub(super) fn take_request(context: &eframe::egui::Context) -> Option<ControlTar
 }
 
 fn claimed_id() -> Id {
-    Id::unique("madsynth.midi.claimed")
+    Id::unique("tonwerft.midi.claimed")
 }
 
 fn request_id() -> Id {
-    Id::unique("madsynth.midi.request")
+    Id::unique("tonwerft.midi.request")
 }

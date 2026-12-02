@@ -102,7 +102,7 @@ fn a_saved_pwm_cable_changes_the_held_note_and_shares_its_lfo_signal() -> anyhow
 
     let patch = examples::pulse_width();
     let directory = tempfile::tempdir()?;
-    let destination = directory.path().join("pwm.madinstrument");
+    let destination = directory.path().join("pwm.twi");
     instrument_file::save(&patch, &destination)?;
     let mut patch = instrument_file::load(&destination)?;
     let find = |kind| patch.nodes().position(|node| node.kind() == kind);
@@ -270,7 +270,7 @@ fn filter_knobs_round_trip_and_wheel_only_modulates_cutoff() -> anyhow::Result<(
     filter.cutoff = 1.0 / 3.0;
     filter.resonance = 0.75;
     let directory = tempfile::tempdir()?;
-    let destination = directory.path().join("cutoff.madinstrument");
+    let destination = directory.path().join("cutoff.twi");
     super::super::instrument_file::save(&patch, &destination)?;
     let restored = super::super::instrument_file::load(&destination)?;
     let voice = prepare(&restored).map_err(anyhow::Error::msg)?;
@@ -501,7 +501,7 @@ fn keyboard_split_routes_the_boundary_note_right_and_plays_both_halves() -> anyh
     };
     separate_layers_by_channel(&mut diagram);
     let directory = tempfile::tempdir()?;
-    let destination = directory.path().join("split.madinstrument");
+    let destination = directory.path().join("split.twi");
     instrument_file::save(&diagram, &destination)?;
     let restored = instrument_file::load(&destination)?;
     assert_eq!(restored.graph.keyboard, diagram.graph.keyboard);
@@ -541,7 +541,7 @@ fn keyboard_stack_keeps_layer_settings_independent_during_chords() -> anyhow::Re
     }
     separate_layers_by_channel(&mut diagram);
     let directory = tempfile::tempdir()?;
-    let destination = directory.path().join("stack.madinstrument");
+    let destination = directory.path().join("stack.twi");
     instrument_file::save(&diagram, &destination)?;
     let mut diagram = instrument_file::load(&destination)?;
     let chord = [60, 64, 67];
@@ -587,7 +587,7 @@ fn the_single_xm_voice_can_mix_two_oscillators_and_filter_either_branch() -> any
     settings.cutoff = 1.0 / 3.0;
 
     let directory = tempfile::tempdir()?;
-    let destination = directory.path().join("instrument.madinstrument");
+    let destination = directory.path().join("instrument.twi");
     instrument_file::save(&patch, &destination)?;
     let mut patch = instrument_file::load(&destination)?;
     let request = prepare(&patch)
@@ -714,7 +714,7 @@ fn the_xm_pitch_envelope_sweeps_the_synced_tone_then_settles() -> anyhow::Result
 
     let patch = examples::xm_voice();
     let directory = tempfile::tempdir()?;
-    let destination = directory.path().join("sync-sweep.madinstrument");
+    let destination = directory.path().join("sync-sweep.twi");
     instrument_file::save(&patch, &destination)?;
     let mut restored = instrument_file::load(&destination)?;
     let sweep = restored
@@ -780,7 +780,7 @@ fn hard_sync_anchors_the_pulse_to_an_oscillator_outside_the_audio_mix() -> anyho
     let connection = &patch.graph.cables[sync];
     let (saw, pulse) = (connection.source.node, connection.target.node);
     let directory = tempfile::tempdir()?;
-    let destination = directory.path().join("hard-sync.madinstrument");
+    let destination = directory.path().join("hard-sync.twi");
     instrument_file::save(&patch, &destination)?;
     patch = instrument_file::load(&destination)?;
 
@@ -938,7 +938,7 @@ fn pro_800_round_trips_and_renders_chords_with_poly_mod() -> anyhow::Result<()> 
     let diagram = examples::pro_800();
     assert_eq!(diagram.graph.voices.get(), 8);
     let directory = tempfile::tempdir()?;
-    let path = directory.path().join("pro-800.madinstrument");
+    let path = directory.path().join("pro-800.twi");
     instrument_file::save(&diagram, &path)?;
     let mut restored = instrument_file::load(&path)?;
     assert!(restored.graph == diagram.graph);
@@ -1124,7 +1124,7 @@ fn syncussion_pads_ring_independently_and_finish_their_one_shot_while_held() -> 
         .next()
         .ok_or_else(|| anyhow::anyhow!("Missing channel two"))? = 1.0;
     let directory = tempfile::tempdir()?;
-    let destination = directory.path().join("drums.madinstrument");
+    let destination = directory.path().join("drums.twi");
     instrument_file::save(&patch, &destination)?;
     let restored = instrument_file::load(&destination)?;
     assert!(restored.graph == patch.graph);

@@ -1,5 +1,5 @@
 {
-  "format": "madsynth.patch",
+  "format": "tonwerft.patch",
   "instrument": "660252e4-c2a5-0953-94d2-af1f654d5d4f",
   "settings": {
     "cables": [
@@ -413,7 +413,7 @@
         "settings": {
           "settings": {
             "cents": 0.0,
-            "glide_ms": 64.0
+            "glide_ms": 0.0
           },
           "type": "note_to_pitch"
         }
@@ -422,9 +422,9 @@
         "node": "LFO",
         "settings": {
           "settings": {
-            "depth": 0.30000001192092896,
+            "depth": 0.49,
             "phase": 0.0,
-            "rate": 0.4519846737384796,
+            "rate": 0.4,
             "shape": "triangle",
             "shared": true,
             "wide_rate": false
@@ -469,9 +469,9 @@
         "node": "Vibrato",
         "settings": {
           "settings": {
-            "depth": 0.0,
+            "depth": 0.49,
             "phase": 0.0,
-            "rate": 0.7686217427253723,
+            "rate": 0.4,
             "shape": "sine",
             "shared": true,
             "wide_rate": false
@@ -501,11 +501,11 @@
         "settings": {
           "settings": {
             "detune": 5.0,
-            "level": 0.86,
+            "level": 0.82,
             "phase": 0.5,
             "pitch": 0.6712113618850708,
             "pulse_mix": 0.5,
-            "pulse_width": 0.39,
+            "pulse_width": 0.28,
             "shape": {
               "combined": {
                 "pulse": true,
@@ -514,7 +514,7 @@
               }
             },
             "sync_enabled": true,
-            "transpose": -12
+            "transpose": 0
           },
           "type": "oscillator"
         }
@@ -524,20 +524,20 @@
         "settings": {
           "settings": {
             "detune": 0.0,
-            "level": 0.86,
+            "level": 0.82,
             "phase": 0.5,
             "pitch": 0.6712113618850708,
             "pulse_mix": 0.5,
-            "pulse_width": 0.39,
+            "pulse_width": 0.28,
             "shape": {
               "combined": {
-                "pulse": false,
-                "saw": true,
+                "pulse": true,
+                "saw": false,
                 "triangle": false
               }
             },
             "sync_enabled": false,
-            "transpose": -12
+            "transpose": 0
           },
           "type": "oscillator"
         }
@@ -563,13 +563,13 @@
         "node": "Filter envelope",
         "settings": {
           "settings": {
-            "attack": 0.09,
+            "attack": 0.67,
             "curve": "exponential",
-            "decay": 0.55,
+            "decay": 0.7,
             "fast": false,
             "one_shot": false,
-            "release": 0.51,
-            "sustain": 0.33
+            "release": 0.74,
+            "sustain": 0.74
           },
           "type": "envelope"
         }
@@ -578,9 +578,9 @@
         "node": "Low-pass filter",
         "settings": {
           "settings": {
-            "cutoff": 0.34,
+            "cutoff": 0.61,
             "low_high": 0.0,
-            "resonance": 0.24,
+            "resonance": 0.12,
             "response": "resonant_low_pass24",
             "tracking": "half"
           },
@@ -619,7 +619,7 @@
         }
       }
     ],
-    "voices": 1
+    "voices": 8
   },
   "version": 2
 }

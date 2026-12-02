@@ -62,7 +62,7 @@ impl Export {
                 rfd::FileDialog::new()
                     .set_title("Export Stereo WAV")
                     .add_filter("WAV audio", &["wav"])
-                    .set_file_name("MadSynth.wav")
+                    .set_file_name("Tonwerft.wav")
                     .save_file()
             })
             .flatten()

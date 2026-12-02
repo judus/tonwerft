@@ -17,15 +17,15 @@ cp -R "$bundle" "$out/plugins/"
 ini="$out/config/reaper.ini"
 printf '[reaper]\nlinux_audio_mode=2\nvstpath=%s\nloadlastproj=0\n' "$out/plugins" > "$ini"
 
-export XDG_CONFIG_HOME="$out/xdg" MADSYNTH_REAPER_TEST_DIR="$out"
+export XDG_CONFIG_HOME="$out/xdg" TONWERFT_REAPER_TEST_DIR="$out"
 run() {
     timeout 40 "$reaper" -newinst -cfgfile "$ini" -nosplash "$@"
 }
 
-MADSYNTH_REAPER_TEST_PHASE=create run -new "$script" > "$out/create.log" 2>&1
+TONWERFT_REAPER_TEST_PHASE=create run -new "$script" > "$out/create.log" 2>&1
 cat "$out/create.txt"
 grep -qx PASS "$out/create.txt"
-MADSYNTH_REAPER_TEST_PHASE=recall run "$out/Forge Bass.rpp" "$script" > "$out/recall.log" 2>&1
+TONWERFT_REAPER_TEST_PHASE=recall run "$out/Forge Bass.rpp" "$script" > "$out/recall.log" 2>&1
 cat "$out/recall.txt"
 grep -qx PASS "$out/recall.txt"
 run -renderproject "$out/Forge Bass.rpp" > "$out/render.log" 2>&1

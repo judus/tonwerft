@@ -2,14 +2,14 @@
 
 use eframe::egui;
 
-/// Run `MadSynth` in a native desktop window.
+/// Run `Tonwerft` in a native desktop window.
 ///
 /// # Errors
 ///
 /// Returns an error when the native window fails to open.
 pub fn run_desktop() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().nth(1).is_some() {
-        return Err("Usage: madsynth".into());
+        return Err("Usage: tonwerft".into());
     }
 
     let options = eframe::NativeOptions {
@@ -20,11 +20,11 @@ pub fn run_desktop() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     eframe::run_native(
-        "MadSynth",
+        "Tonwerft",
         options,
         Box::new(|cc| {
             crate::presentation::configure(&cc.egui_ctx);
-            let app = crate::app::MadSynthApp::open(&cc.egui_ctx);
+            let app = crate::app::TonwerftApp::open(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
     )?;

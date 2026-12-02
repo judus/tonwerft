@@ -3,7 +3,7 @@ members = ["forge/vst3/bridge"]
 default-members = ["."]
 
 [package]
-name = "madsynth"
+name = "tonwerft"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
@@ -14,7 +14,7 @@ default = ["desktop"]
 desktop = ["dep:alsa", "dep:cpal", "dep:eframe", "dep:rfd", "dep:rtrb", "dep:tempfile", "uuid/v4"]
 
 [[bin]]
-name = "madsynth"
+name = "tonwerft"
 required-features = ["desktop"]
 
 [dependencies]
@@ -31,7 +31,7 @@ uuid = { version = "=1.29.3", features = ["serde"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 alsa = { version = "=0.11.0", optional = true }
 
-# These lints apply to MadSynth, not third-party dependencies.
+# These lints apply to Tonwerft, not third-party dependencies.
 [lints.rust]
 warnings = { level = "deny", priority = -1 }
 unsafe_code = "forbid"

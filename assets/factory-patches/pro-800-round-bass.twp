@@ -1,5 +1,5 @@
 {
-  "format": "madsynth.patch",
+  "format": "tonwerft.patch",
   "instrument": "660252e4-c2a5-0953-94d2-af1f654d5d4f",
   "settings": {
     "cables": [
@@ -413,7 +413,7 @@
         "settings": {
           "settings": {
             "cents": 0.0,
-            "glide_ms": 0.0
+            "glide_ms": 64.0
           },
           "type": "note_to_pitch"
         }
@@ -501,11 +501,11 @@
         "settings": {
           "settings": {
             "detune": 5.0,
-            "level": 0.8999999761581421,
+            "level": 0.86,
             "phase": 0.5,
             "pitch": 0.6712113618850708,
             "pulse_mix": 0.5,
-            "pulse_width": 0.4000000059604645,
+            "pulse_width": 0.39,
             "shape": {
               "combined": {
                 "pulse": true,
@@ -514,7 +514,7 @@
               }
             },
             "sync_enabled": true,
-            "transpose": 0
+            "transpose": -12
           },
           "type": "oscillator"
         }
@@ -524,11 +524,11 @@
         "settings": {
           "settings": {
             "detune": 0.0,
-            "level": 0.8999999761581421,
+            "level": 0.86,
             "phase": 0.5,
             "pitch": 0.6712113618850708,
             "pulse_mix": 0.5,
-            "pulse_width": 0.5,
+            "pulse_width": 0.39,
             "shape": {
               "combined": {
                 "pulse": false,
@@ -537,7 +537,7 @@
               }
             },
             "sync_enabled": false,
-            "transpose": 0
+            "transpose": -12
           },
           "type": "oscillator"
         }
@@ -563,13 +563,13 @@
         "node": "Filter envelope",
         "settings": {
           "settings": {
-            "attack": 0.36000001430511475,
+            "attack": 0.09,
             "curve": "exponential",
-            "decay": 0.6808689832687378,
+            "decay": 0.55,
             "fast": false,
             "one_shot": false,
-            "release": 0.550000011920929,
-            "sustain": 0.30000001192092896
+            "release": 0.51,
+            "sustain": 0.33
           },
           "type": "envelope"
         }
@@ -578,9 +578,9 @@
         "node": "Low-pass filter",
         "settings": {
           "settings": {
-            "cutoff": 0.41999998688697815,
+            "cutoff": 0.34,
             "low_high": 0.0,
-            "resonance": 0.11999999731779099,
+            "resonance": 0.24,
             "response": "resonant_low_pass24",
             "tracking": "half"
           },
@@ -619,7 +619,7 @@
         }
       }
     ],
-    "voices": 8
+    "voices": 1
   },
   "version": 2
 }

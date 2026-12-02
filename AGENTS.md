@@ -1,4 +1,4 @@
-# MadSynth engineering rules
+# Tonwerft engineering rules
 
 ## Non-negotiable principles
 
@@ -32,7 +32,7 @@ Introduce layers and interfaces when their responsibilities become real. Do not 
 - Keep changes within the requested scope. The current instrument is a monophonic sound generator with sine/saw/square, octave/detune, amplitude ADSR and output level. Routing and modulation are design proposals; filter, MIDI device, mixer/graph and plugin implementation require separate authorization.
 - The routing sketch is presentation-only. Keep its layout, cable selection and fixture data separate from audio/DSP; no graph execution or persistence is authorized by the sketch.
 - Run `./scripts/check.sh` as the single mandatory gate for code changes: formatting, strict compiler/Clippy analysis, tests, documentation and build. All steps must pass.
-- Keep the toolchain pinned. Compiler warnings and Clippy `all`/`pedantic` findings are errors. Unsafe code is forbidden in MadSynth.
+- Keep the toolchain pinned. Compiler warnings and Clippy `all`/`pedantic` findings are errors. Unsafe code is forbidden in Tonwerft.
 - Do not bypass checks with broad lint suppressions. Any necessary exception must be local, name the specific lint, and include an explicit reason.
 - Add tests for meaningful behavior, contracts and failure cases as those are introduced. Do not create dummy tests or claim a green empty test suite proves behavior.
 - Use the local Git repository on `main`. Leave changes uncommitted unless Julien requests a commit. Do not add a remote or push without authorization.

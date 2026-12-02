@@ -71,10 +71,10 @@ fn rack_recalls_two_patches_of_one_instrument_and_preserves_live_edits() -> Resu
     let directory = tempfile::tempdir()?;
     let folder = directory.path().join("Original");
     fs::create_dir(&folder)?;
-    let instrument_path = folder.join("Synth.madinstrument");
-    let first_path = folder.join("Low.madpatch");
-    let second_path = folder.join("High.madpatch");
-    let rack_path = folder.join("Set.madrack");
+    let instrument_path = folder.join("Synth.twi");
+    let first_path = folder.join("Low.twp");
+    let second_path = folder.join("High.twp");
+    let rack_path = folder.join("Set.twf");
     let definition = examples::pulse_width();
     instrument_file::save(&definition, &instrument_path)?;
 
@@ -107,15 +107,15 @@ fn rack_recalls_two_patches_of_one_instrument_and_preserves_live_edits() -> Resu
     assert!(rack.session.move_device(id, 0));
     rack_file::save(&rack.session, &rack_path)?;
     let json: Value = document::read(&rack_path)?;
-    assert_eq!(json["devices"][0]["patch"]["path"], "High.madpatch");
+    assert_eq!(json["devices"][0]["patch"]["path"], "High.twp");
     assert!(json["devices"][0]["settings"].is_object());
-    assert_eq!(json["devices"][1]["patch"]["path"], "Low.madpatch");
+    assert_eq!(json["devices"][1]["patch"]["path"], "Low.twp");
     assert!(json["devices"][1].get("settings").is_none());
     assert!(instrument_file::load(&instrument_path)?.graph == definition.graph);
 
     let moved = directory.path().join("Moved");
     fs::rename(folder, &moved)?;
-    rack_file::open(&mut rack.session, &moved.join("Set.madrack"))?;
+    rack_file::open(&mut rack.session, &moved.join("Set.twf"))?;
     assert_eq!(rack.session.instruments.len(), 1);
     assert!(rack.session.devices[0].diagram.graph == high);
     assert!(rack.session.devices[1].diagram.graph == low);
@@ -125,7 +125,7 @@ fn rack_recalls_two_patches_of_one_instrument_and_preserves_live_edits() -> Resu
             .as_ref()
             .map(|patch| &patch.source),
         Some(&Source::File {
-            path: moved.join("High.madpatch")
+            path: moved.join("High.twp")
         })
     );
     assert_eq!(
@@ -134,7 +134,7 @@ fn rack_recalls_two_patches_of_one_instrument_and_preserves_live_edits() -> Resu
             .as_ref()
             .map(|patch| &patch.source),
         Some(&Source::File {
-            path: moved.join("Low.madpatch")
+            path: moved.join("Low.twp")
         })
     );
     let frames = rack.audio_frame();
@@ -149,16 +149,16 @@ fn rack_recalls_two_patches_of_one_instrument_and_preserves_live_edits() -> Resu
     assert!(rack.session.devices[0].diagram.graph == definition.graph);
     assert!(rack.session.devices[0].patch.is_none());
     assert!(rack.session.devices[1].diagram.graph == low);
-    rack.session.load_patch(0, &moved.join("High.madpatch"))?;
+    rack.session.load_patch(0, &moved.join("High.twp"))?;
     assert_ne!(rack.session.devices[0].diagram.graph.voices, high.voices);
     assert!(rack.session.devices[0].diagram.graph != low);
     let mut legacy_rack = json;
     legacy_rack["version"] = 3.into();
-    legacy_rack["devices"][0]["patch"] = "High.madpatch".into();
-    legacy_rack["devices"][1]["patch"] = "Low.madpatch".into();
-    let legacy_file = moved.join("Legacy.madrack");
+    legacy_rack["devices"][0]["patch"] = "High.twp".into();
+    legacy_rack["devices"][1]["patch"] = "Low.twp".into();
+    let legacy_file = moved.join("Legacy.twf");
     document::write(&legacy_file, &legacy_rack)?;
-    let old_patch = moved.join("Low.madpatch");
+    let old_patch = moved.join("Low.twp");
     let mut legacy_patch: Value = document::read(&old_patch)?;
     legacy_patch["version"] = 1.into();
     legacy_patch
@@ -217,9 +217,9 @@ fn midi_learn_changes_one_patch_instance_without_changing_the_other() -> Result<
 #[test]
 fn an_invalid_or_missing_patch_leaves_the_live_slot_and_rack_intact() -> Result<()> {
     let directory = tempfile::tempdir()?;
-    let patch_path = directory.path().join("Saved.madpatch");
-    let invalid_path = directory.path().join("Invalid.madpatch");
-    let rack_path = directory.path().join("Set.madrack");
+    let patch_path = directory.path().join("Saved.twp");
+    let invalid_path = directory.path().join("Invalid.twp");
+    let rack_path = directory.path().join("Set.twf");
     let mut session = Session::default();
     session.add_example("Bass", examples::starter());
     export_and_load(&mut session, 0, &patch_path)?;
@@ -235,7 +235,7 @@ fn an_invalid_or_missing_patch_leaves_the_live_slot_and_rack_intact() -> Result<
             path: patch_path.clone()
         })
     );
-    let different = directory.path().join("Different.madpatch");
+    let different = directory.path().join("Different.twp");
     patch_file::save(&examples::xm_voice(), &different)?;
     assert!(session.load_patch(0, &different).is_err());
 
@@ -246,7 +246,7 @@ fn an_invalid_or_missing_patch_leaves_the_live_slot_and_rack_intact() -> Result<
     let error = rack_file::open(&mut session, &rack_path)
         .err()
         .context("Missing patch was accepted")?;
-    assert!(format!("{error:#}").contains("Saved.madpatch"));
+    assert!(format!("{error:#}").contains("Saved.twp"));
     assert_eq!(session.selected, selected);
     assert!(session.devices[0].diagram.graph == graph);
     assert!(rack_file::save(&session, &rack_path).is_err());
@@ -257,9 +257,9 @@ fn an_invalid_or_missing_patch_leaves_the_live_slot_and_rack_intact() -> Result<
 #[test]
 fn editing_the_faceplate_keeps_its_patches_and_legacy_racks_use_defaults() -> Result<()> {
     let directory = tempfile::tempdir()?;
-    let instrument_path = directory.path().join("Synth.madinstrument");
-    let patch_path = directory.path().join("Lead.madpatch");
-    let rack_path = directory.path().join("Legacy.madrack");
+    let instrument_path = directory.path().join("Synth.twi");
+    let patch_path = directory.path().join("Lead.twp");
+    let rack_path = directory.path().join("Legacy.twf");
     instrument_file::save(&examples::starter(), &instrument_path)?;
     let mut session = Session::default();
     session.add_file(&instrument_path)?;
@@ -306,8 +306,8 @@ fn editing_the_faceplate_keeps_its_patches_and_legacy_racks_use_defaults() -> Re
 #[test]
 fn library_keeps_user_patches_with_their_instrument_after_rename_and_move() -> Result<()> {
     let directory = tempfile::tempdir()?;
-    let first = directory.path().join("First.madinstrument");
-    let second = directory.path().join("Second.madinstrument");
+    let first = directory.path().join("First.twi");
+    let second = directory.path().join("Second.twi");
     let user_root = directory.path().join("User");
     let mut session = Session::default();
     for path in [&first, &second] {
@@ -323,7 +323,7 @@ fn library_keeps_user_patches_with_their_instrument_after_rename_and_move() -> R
     // Existing library files used their filename as the title.
     let library = user_root.join(owner.to_string());
     fs::create_dir_all(&library)?;
-    let saved = library.join("Night Shift.madpatch");
+    let saved = library.join("Night Shift.twp");
     patch_file::save(&session.devices[0].diagram, &saved)?;
     let user = PatchEntry {
         source: Source::User {
@@ -361,7 +361,7 @@ fn library_keeps_user_patches_with_their_instrument_after_rename_and_move() -> R
         .appearance
         .label = Some("Studio Keys".into());
     session.save(&first)?;
-    let moved = directory.path().join("Moved.madinstrument");
+    let moved = directory.path().join("Moved.twi");
     fs::rename(first, &moved)?;
     session.add_file(&moved)?;
     assert_eq!(session.devices[2].diagram.patch_owner(), owner);
@@ -377,7 +377,7 @@ fn factory_and_user_references_restore_from_their_own_stores() -> Result<()> {
     use crate::instrument::Prepared;
     let directory = tempfile::tempdir()?;
     let user_root = directory.path().join("User");
-    let rack = directory.path().join("Set.madrack");
+    let rack = directory.path().join("Set.twf");
     let mut session = Session::default();
     session.add_example("2-XM", examples::xm_stack());
     session.add(0);
@@ -502,8 +502,8 @@ fn a_portable_rack_keeps_the_named_patch_and_live_edits_without_its_source_files
     let root = tempfile::tempdir()?;
     let original = root.path().join("Original");
     fs::create_dir(&original)?;
-    let instrument_path = original.join("Voice.madinstrument");
-    let patch_path = original.join("Half Time.madpatch");
+    let instrument_path = original.join("Voice.twi");
+    let patch_path = original.join("Half Time.twp");
     instrument_file::save(&examples::starter(), &instrument_path)?;
     let mut rack = Rack::default();
     rack.session.add_file(&instrument_path)?;
@@ -519,7 +519,7 @@ fn a_portable_rack_keeps_the_named_patch_and_live_edits_without_its_source_files
     track.banks[0][0].enabled = true;
     rack.session.arrangement.bpm = 111;
 
-    let packed = root.path().join("Packed.madrack");
+    let packed = root.path().join("Packed.twf");
     rack_file::export_portable(&rack.session, &packed)?;
     let saved: Value = document::read(&packed)?;
     assert_eq!(saved["instruments"][1]["source"], "embedded");
@@ -554,7 +554,7 @@ fn a_portable_rack_keeps_the_named_patch_and_live_edits_without_its_source_files
     assert_eq!(restored.session.arrangement.bpm, 111);
     assert!(restored.session.arrangement.tracks[0].banks[0][0].enabled);
 
-    let again = root.path().join("Resaved.madrack");
+    let again = root.path().join("Resaved.twf");
     rack_file::save(&restored.session, &again)?;
     rack_file::open(&mut restored.session, &again)?;
     assert!(restored.session.devices[1].diagram.graph == original_graph);

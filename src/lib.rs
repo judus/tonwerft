@@ -1,4 +1,4 @@
-//! `MadSynth` instrument preparation and playback.
+//! `Tonwerft` instrument preparation and playback.
 
 #[cfg(feature = "desktop")]
 mod app;

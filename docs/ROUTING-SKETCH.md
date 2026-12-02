@@ -136,7 +136,7 @@ Saving the patch includes the tempo, steps and sweep settings.
   or right-click it to focus it.
 - Click a cable to show its route and amount in the editor inspector. Right-click
   the cable to select either connected module.
-- **Save Instrument** writes a local `.madinstrument` JSON file with the module
+- **Save Instrument** writes a local `.twi` JSON file with the module
   settings, positions, connections, modulation amounts and front-panel layout.
   **Rack → Add Instrument…** validates and adds a slot for a saved instrument.
 - Open a device's **Edit Instrument** to access its graph and front-panel layout.
@@ -238,6 +238,5 @@ Verified: the complete ./scripts/check.sh gate passes with 31 tests. New headles
 interaction tests cover LFO/oscillator control isolation, envelope knob ownership,
 and correct connection selection on all three assignment strips. Native visual
 inspection included changing the LFO to triangle and opening its depth assignment.
-Snapshots: /tmp/madsynth-lfo-triangle.png and /tmp/madsynth-envelope-ready.png.
 All preview state stays session-only. Application, audio, DSP and save contracts
 are unchanged. Local changes remain uncommitted on main.

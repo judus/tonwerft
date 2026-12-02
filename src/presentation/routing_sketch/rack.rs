@@ -22,7 +22,7 @@ use eframe::egui;
 use super::{
     canvas_geometry::CanvasOptions,
     editor::{Editor, ToolbarAction},
-    examples, instrument_view,
+    examples, instrument_file, instrument_view,
     model::Diagram,
     playback::Performance,
     rack_panel::{self, RackFrame},
@@ -141,7 +141,7 @@ impl Rack {
     }
 
     fn open_rack(&mut self) {
-        if let Some(path) = rack_dialog().set_title("Open MadSynth Rack").pick_file() {
+        if let Some(path) = rack_dialog().set_title("Open Tonwerft Rack").pick_file() {
             let result = rack_file::open(&mut self.session, &path);
             if result.is_ok() {
                 self.reveal_selected();
@@ -158,25 +158,21 @@ impl Rack {
 
     fn save_rack(&mut self, portable: bool) {
         let title = if portable {
-            "Export Portable MadSynth Rack"
+            "Export Portable Tonwerft Rack"
         } else {
-            "Save MadSynth Rack"
+            "Save Tonwerft Rack"
         };
-        let name = if portable {
-            "Portable.madrack"
-        } else {
-            "Untitled.madrack"
-        };
+        let name = if portable { "Portable" } else { "Untitled" };
         let Some(mut path) = rack_dialog()
             .set_title(title)
-            .set_file_name(name)
+            .set_file_name(format!("{name}.{}", rack_file::EXTENSION))
             .save_file()
         else {
             return;
         };
         let result = (|| {
             if path.extension().is_none() {
-                path.set_extension("madrack");
+                path.set_extension(rack_file::EXTENSION);
                 ensure!(
                     !path.try_exists()?,
                     "{} already exists. Include the extension to replace it.",
@@ -185,8 +181,9 @@ impl Rack {
             }
             ensure!(
                 path.extension()
-                    .is_some_and(|extension| extension == "madrack"),
-                "Use the .madrack extension to save a rack"
+                    .is_some_and(|extension| extension == rack_file::EXTENSION),
+                "Use the .{} extension to save a rack",
+                rack_file::EXTENSION
             );
             if portable {
                 rack_file::export_portable(&self.session, &path)?;
@@ -203,7 +200,7 @@ impl Rack {
         if ui.button("Add Instrument…").clicked() {
             ui.close();
             if let Some(path) = file_dialog()
-                .set_title("Add MadSynth Instrument")
+                .set_title("Add Tonwerft Instrument")
                 .pick_file()
             {
                 let result = self.session.add_file(&path);
@@ -322,15 +319,16 @@ impl Rack {
             .and_then(|index| self.session.instruments[index].path.clone());
         let path = existing.or_else(|| {
             file_dialog()
-                .set_title("Save MadSynth Instrument")
+                .set_title("Save Tonwerft Instrument")
                 .set_file_name(format!(
-                    "{}.madinstrument",
-                    self.session.default_name(editor.source)
+                    "{}.{}",
+                    self.session.default_name(editor.source),
+                    instrument_file::EXTENSION
                 ))
                 .save_file()
                 .map(|mut path| {
                     if path.extension().is_none() {
-                        path.set_extension("madinstrument");
+                        path.set_extension(instrument_file::EXTENSION);
                     }
                     path
                 })
@@ -925,11 +923,11 @@ fn route_picker(
 }
 
 fn file_dialog() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("MadSynth instrument", &["madinstrument"])
+    rfd::FileDialog::new().add_filter("Tonwerft instrument", &[instrument_file::EXTENSION])
 }
 
 fn rack_dialog() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("MadSynth rack", &["madrack"])
+    rfd::FileDialog::new().add_filter("Tonwerft rack", &[rack_file::EXTENSION])
 }
 
 #[cfg(test)]

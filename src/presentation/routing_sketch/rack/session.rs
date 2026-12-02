@@ -284,7 +284,7 @@ impl Session {
         ensure!(
             path.extension()
                 .is_some_and(|extension| extension == patch_file::EXTENSION),
-            "Use the .madpatch extension to save a patch"
+            "Use the .twp extension to save a patch"
         );
         let name = name_from_path(&path)?;
         let device = &self.devices[index];
@@ -371,6 +371,12 @@ impl Session {
 
     pub(super) fn save(&mut self, path: &Path) -> Result<String> {
         let path = document_path(path)?;
+        ensure!(
+            path.extension()
+                .is_some_and(|extension| extension == instrument_file::EXTENSION),
+            "Use the .{} extension to save an instrument",
+            instrument_file::EXTENSION
+        );
         let existing = self.find_file(&path);
         let editor = self
             .editor
@@ -536,7 +542,7 @@ mod tests {
     #[test]
     fn newly_saved_instrument_can_be_added_and_reopened_in_a_fresh_session() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let path = directory.path().join("Synth.madinstrument");
+        let path = directory.path().join("Synth.twi");
         let mut editor = Editor::default();
         editor.diagram = examples::starter();
         editor.diagram.panel = Some(PanelLayout::generate(&editor.diagram));
@@ -581,8 +587,8 @@ mod tests {
     #[test]
     fn cancelling_or_failing_a_save_keeps_live_definitions_and_other_files_intact() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let path = directory.path().join("First.madinstrument");
-        let other = directory.path().join("Second.madinstrument");
+        let path = directory.path().join("First.twi");
+        let other = directory.path().join("Second.twi");
         instrument_file::save(&examples::starter(), &path)?;
         instrument_file::save(&examples::xm_voice(), &other)?;
         let mut rack = Session::default();

@@ -1,14 +1,14 @@
 //! Safe Rust side of the VST3 host adapter. CXX generates ownership-safe bindings.
 
-use madsynth::{Instrument, InstrumentPlayer};
 use std::sync::OnceLock;
+use tonwerft::{Instrument, InstrumentPlayer};
 
-const INSTRUMENT: &[u8] = include_bytes!("../../assets/Forge Bass.madinstrument");
+const INSTRUMENT: &[u8] = include_bytes!("../../assets/Forge Bass.twi");
 const FILTER: usize = 4;
 static DEFINITION: OnceLock<Result<Instrument, String>> = OnceLock::new();
 
 #[allow(unsafe_code)] // Generated ABI shims. The Rust adapter uses safe APIs.
-#[cxx::bridge(namespace = "madsynth")]
+#[cxx::bridge(namespace = "tonwerft")]
 mod ffi {
     struct Stereo {
         left: f64,

@@ -27,7 +27,9 @@ use super::{
     session::{Device, Instrument, RackEffect, Session, control_index},
 };
 
-const FORMAT: &str = "madsynth.rack";
+pub(super) const EXTENSION: &str = "twf";
+
+const FORMAT: &str = "tonwerft.rack";
 const VERSION: u32 = 7;
 const FIRST_ARRANGEMENT_VERSION: u32 = 6;
 const FIRST_EFFECT_VERSION: u32 = 5;
@@ -221,7 +223,7 @@ impl RackFile {
     }
 
     fn restore(self, session: &mut Session, directory: &Path) -> Result<()> {
-        ensure!(self.format == FORMAT, "Invalid MadSynth rack format");
+        ensure!(self.format == FORMAT, "Invalid Tonwerft rack format");
         self.validate_version()?;
         validate_level(self.master_level)
             .map_err(anyhow::Error::msg)
@@ -608,8 +610,8 @@ mod tests {
         let workspace = tempfile::tempdir()?;
         let folder = workspace.path().join("Original");
         std::fs::create_dir(&folder)?;
-        let path = folder.join("Set.madrack");
-        let source = folder.join("Voice.madinstrument");
+        let path = folder.join("Set.twf");
+        let source = folder.join("Voice.twi");
         let linked = examples::xm_voice();
         instrument_file::save(&linked, &source)?;
         let mut session = Session::default();
@@ -646,7 +648,7 @@ mod tests {
         for _ in 0..last_id {
             restored.add(0);
         }
-        open(&mut restored, &moved.join("Set.madrack"))?;
+        open(&mut restored, &moved.join("Set.twf"))?;
         let actual: Vec<_> = restored
             .devices
             .iter()
@@ -674,8 +676,8 @@ mod tests {
         )?);
         let mut revised = linked;
         revised.node_views[0].position += vec2(60.0, 0.0);
-        instrument_file::save(&revised, &moved.join("Voice.madinstrument"))?;
-        open(&mut restored, &moved.join("Set.madrack"))?;
+        instrument_file::save(&revised, &moved.join("Voice.twi"))?;
+        open(&mut restored, &moved.join("Set.twf"))?;
         assert!(!instrument_file::changed(
             &revised,
             &restored.instruments[1].diagram
@@ -686,7 +688,7 @@ mod tests {
     #[test]
     fn reordered_rack_preserves_the_sequencer_destination_and_mixer() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let path = directory.path().join("Routed.madrack");
+        let path = directory.path().join("Routed.twf");
         let mut current = Session::default();
         current.add_example("Keys", examples::starter());
         current.add_example("Bass", examples::xm_voice());
@@ -730,7 +732,7 @@ mod tests {
             instrument::controls::Parameter,
         };
         let directory = tempfile::tempdir()?;
-        let path = directory.path().join("Midi.madrack");
+        let path = directory.path().join("Midi.twf");
         let mut current = Session::default();
         current.add_example("Bass", examples::starter());
         current.add_example("Keys", examples::xm_voice());
@@ -795,14 +797,14 @@ mod tests {
     fn missing_links_and_bad_slot_indexes_leave_the_live_rack_and_previous_save_intact()
     -> Result<()> {
         let workspace = tempfile::tempdir()?;
-        let path = workspace.path().join("Set.madrack");
-        let link = workspace.path().join("Voice.madinstrument");
+        let path = workspace.path().join("Set.twf");
+        let link = workspace.path().join("Voice.twi");
         instrument_file::save(&examples::xm_voice(), &link)?;
         let mut saved = Session::default();
         saved.add_file(&link)?;
         save(&saved, &path)?;
         let original = std::fs::read(&path)?;
-        let broken = workspace.path().join("Broken.madrack");
+        let broken = workspace.path().join("Broken.twf");
         let mut record: RackFile = document::read(&path)?;
         record.devices.push(DeviceRecord {
             instrument: 1,
@@ -822,7 +824,7 @@ mod tests {
         let error = open(&mut live, &path)
             .err()
             .context("Missing link was accepted")?;
-        assert!(error.to_string().contains("Voice.madinstrument"));
+        assert!(error.to_string().contains("Voice.twi"));
         assert_eq!(live.selected, selection);
         assert_eq!(live.devices.len(), 1);
         assert_eq!(live.instruments[0].name, "Current");
@@ -835,7 +837,7 @@ mod tests {
     #[test]
     fn an_empty_saved_rack_clears_the_current_devices() -> Result<()> {
         let workspace = tempfile::tempdir()?;
-        let path = workspace.path().join("Empty.madrack");
+        let path = workspace.path().join("Empty.twf");
         let mut session = Session::default();
         save(&session, &path)?;
         session.add_example("2-XM", examples::xm_stack());

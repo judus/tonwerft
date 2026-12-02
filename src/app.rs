@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// Composition root for the editor session, application control and native audio.
-pub(crate) struct MadSynthApp {
+pub(crate) struct TonwerftApp {
     audio: Option<AudioSession>,
     workbench: Workbench,
     error: Option<String>,
@@ -70,7 +70,7 @@ impl AudioSession {
     }
 }
 
-impl MadSynthApp {
+impl TonwerftApp {
     pub(crate) fn open(context: &egui::Context) -> Self {
         let mut app = Self {
             audio: None,
@@ -108,7 +108,7 @@ impl MadSynthApp {
     }
 }
 
-impl eframe::App for MadSynthApp {
+impl eframe::App for TonwerftApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if let Some(error) = self
             .audio

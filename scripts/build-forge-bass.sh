@@ -10,6 +10,6 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 cd "$(dirname "$0")/.."
 
-cargo build --locked --release -p madsynth-bass-bridge --target-dir "$out/rust"
+CARGO_TARGET_DIR="$out/rust" cargo build --locked --release -p tonwerft-bass-bridge
 cmake -S forge/vst3 -B "$out/vst3" -DCMAKE_BUILD_TYPE=Release     -DVST3_SDK="$sdk" -DRUST_TARGET="$out/rust"
-cmake --build "$out/vst3" --config Release --target MadSynthBass --parallel
+cmake --build "$out/vst3" --config Release --target TonwerftBass --parallel

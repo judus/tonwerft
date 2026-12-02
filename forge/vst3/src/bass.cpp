@@ -1,6 +1,6 @@
 #include "rust/cxx.h"
 #include "base/source/fstreamer.h"
-#include "madsynth-bass-bridge/src/lib.rs.h"
+#include "tonwerft-bass-bridge/src/lib.rs.h"
 #include "pluginterfaces/vst/ivstevents.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include "public.sdk/source/main/pluginfactory.h"
@@ -60,7 +60,7 @@ public:
         if (result != kResultOk)
             return result;
         try {
-            parameters.addParameter(new CutoffParameter(madsynth::authored_cutoff()));
+            parameters.addParameter(new CutoffParameter(tonwerft::authored_cutoff()));
         } catch (const rust::Error&) {
             return kInternalError;
         }
@@ -84,7 +84,7 @@ public:
         if (result != kResultOk)
             return result;
         try {
-            cutoff.store(toNormalized(madsynth::authored_cutoff()), std::memory_order_relaxed);
+            cutoff.store(toNormalized(tonwerft::authored_cutoff()), std::memory_order_relaxed);
         } catch (const rust::Error&) {
             return kInternalError;
         }
@@ -108,7 +108,7 @@ public:
         if (!(setup.sampleRate >= 32000.0 && setup.sampleRate <= 384000.0))
             return kResultFalse;
         try {
-            runtime.emplace(madsynth::prepare_bass(static_cast<uint32_t>(std::lround(setup.sampleRate))));
+            runtime.emplace(tonwerft::prepare_bass(static_cast<uint32_t>(std::lround(setup.sampleRate))));
         } catch (const rust::Error&) {
             return kInternalError;
         }
@@ -164,7 +164,7 @@ public:
     }
 
 private:
-    madsynth::BassRuntime& engine() { return **runtime; }
+    tonwerft::BassRuntime& engine() { return **runtime; }
 
     static IParamValueQueue* cutoffChanges(IParameterChanges* changes) {
         if (changes) {
@@ -266,14 +266,14 @@ private:
         return kResultOk;
     }
 
-    std::optional<rust::Box<madsynth::BassRuntime>> runtime;
+    std::optional<rust::Box<tonwerft::BassRuntime>> runtime;
     std::atomic<double> cutoff{0.0};
     double appliedCutoff = -1.0;
 };
 
 } // namespace
 
-BEGIN_FACTORY_DEF("MadSynth", "", "")
+BEGIN_FACTORY_DEF("Tonwerft", "", "")
     DEF_CLASS2(INLINE_UID_FROM_FUID(processorId), PClassInfo::kManyInstances,
                kVstAudioEffectClass, "Forge Bass", Vst::kDistributable, Vst::PlugType::kInstrumentSynth,
                "0.1.0", kVstVersionString, BassProcessor::createInstance)

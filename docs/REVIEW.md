@@ -49,7 +49,7 @@ native stream. Commands are still block-quantized, not sample-accurate MIDI.
 ## Try it
 
 ```sh
-cd ~/workspace/madsynth
+cd /path/to/tonwerft
 source "$HOME/.cargo/env"
 cargo run --locked
 ```
@@ -72,7 +72,7 @@ The routing sketch also has gesture regressions for node dragging without
 canvas panning and selecting a connection by clicking its cable.
 These tests do not access audio hardware.
 
-Native Linux playback was separately measured from only MadSynth's own PipeWire
+Native Linux playback was separately measured from only Tonwerft's own PipeWire
 stream at 48 kHz. With attack 100 ms, decay 150 ms, sustain 0.25, release 200 ms
 and level -12 dB, recorded peaks were approximately 0.138 at 50 ms, 0.250 at
 100 ms, 0.162 at 175 ms and 0.063 during sustain. Output settled to exact silence
@@ -95,7 +95,7 @@ module cards and the playable Generator retain their existing behavior.
 Verified: ./scripts/check.sh passes all stages, 28 tests. New headless interaction
 coverage checks bounded knob drags without canvas movement, Shift precision,
 double-click reset, shape selection and connection inspection. Native window
-visually inspected; final preview: /tmp/madsynth-oscillator-ready.png. Application
+visually inspected. Application
 left open with the oscillator focused. Changes remain uncommitted on main.
 
 ## LFO and envelope UI pass — 2026-11-27

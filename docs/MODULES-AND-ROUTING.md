@@ -1,4 +1,4 @@
-# MadSynth modules and routing
+# Tonwerft modules and routing
 
 Status: proposal for Julien's review. The later 2026-11-27 UI direction explores
 lower-level modules on a cable canvas; see [the visual sketch](ROUTING-SKETCH.md).

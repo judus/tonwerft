@@ -1,6 +1,6 @@
-# MadSynth Linux preview
+# Tonwerft Linux preview
 
-Extract the archive anywhere you can write, then launch `./MadSynth/madsynth`.
+Extract the archive anywhere you can write, then launch `./Tonwerft/tonwerft`.
 This x86-64 build was made for Ubuntu 24.04-class Linux distributions. It uses
 the system ALSA library and an OpenGL-capable desktop. The packaged executable runs without Rust.
 

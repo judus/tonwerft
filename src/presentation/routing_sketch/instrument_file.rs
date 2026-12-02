@@ -11,6 +11,8 @@ use super::{
 pub(super) use crate::instrument::document::InstrumentFile;
 use crate::instrument::document::{CableRecord, FORMAT, ModuleRecord, VERSION};
 
+pub(super) const EXTENSION: &str = "twi";
+
 const MAX_COORDINATE: f32 = 10_000_000.0;
 
 impl From<&Diagram> for InstrumentFile {
@@ -183,7 +185,7 @@ mod tests {
     #[test]
     fn appearance_round_trips_and_preserves_the_playback_graph() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let path = directory.path().join("Appearance.madinstrument");
+        let path = directory.path().join("Appearance.twi");
         let mut original = modulation_study();
         let graph = original.graph.clone();
         let identifier = original.node(0).title.to_owned();
@@ -209,7 +211,7 @@ mod tests {
     #[test]
     fn restores_distinct_modules_positions_and_cable_settings_from_disk() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let destination = directory.path().join("routing.madinstrument");
+        let destination = directory.path().join("routing.twi");
         let mut original = modulation_study();
         original.graph.voices = crate::playback::VoiceCount::new(12).map_err(anyhow::Error::msg)?;
         original.remove(super::super::model::EditTarget::Node(1));
@@ -285,7 +287,7 @@ mod tests {
     #[test]
     fn jam_round_trips_muted_pitch_hits_and_sweep_settings() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let destination = directory.path().join("jam.madinstrument");
+        let destination = directory.path().join("jam.twi");
         let mut diagram = crate::presentation::routing_sketch::examples::jam();
         let pattern = diagram
             .graph
@@ -318,7 +320,7 @@ mod tests {
         let last = modules.pop().context("Missing module")?;
         modules.push(modules[0]);
         let directory = tempfile::tempdir()?;
-        let file = directory.path().join("invalid-panel.madinstrument");
+        let file = directory.path().join("invalid-panel.twi");
         std::fs::write(&file, serde_json::to_vec(&doc)?)?;
         let error = load(&file).err().context("Duplicate module accepted")?;
         assert!(
@@ -343,7 +345,7 @@ mod tests {
     #[test]
     fn rejects_unsupported_versions_and_broken_cable_references() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let destination = directory.path().join("invalid.madinstrument");
+        let destination = directory.path().join("invalid.twi");
         let mut document = InstrumentFile::from(&starter());
         for version in [VERSION - 1, VERSION + 1] {
             document.version = version;
@@ -382,7 +384,7 @@ mod tests {
     #[test]
     fn invalid_patch_cannot_overwrite_existing_copy() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let destination = directory.path().join("preserved.madinstrument");
+        let destination = directory.path().join("preserved.twi");
         let mut diagram = starter();
         save(&diagram, &destination)?;
         let previous = std::fs::read(&destination)?;
@@ -395,7 +397,7 @@ mod tests {
     #[test]
     fn preserves_an_empty_patch_and_replaces_the_previous_file() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let destination = directory.path().join("empty.madinstrument");
+        let destination = directory.path().join("empty.twi");
         save(&starter(), &destination)?;
         let empty = Diagram::default();
         save(&empty, &destination)?;

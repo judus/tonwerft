@@ -6,7 +6,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-pub(crate) const FORMAT: &str = "madsynth.instrument";
+pub(crate) const FORMAT: &str = "tonwerft.instrument";
 pub(crate) const VERSION: u32 = 16;
 const UNIDENTIFIED_VERSION: u32 = 15;
 
@@ -142,7 +142,7 @@ impl InstrumentFile {
     }
 
     fn validate_graph(&self) -> Result<VoiceCount> {
-        ensure!(self.format == FORMAT, "Invalid MadSynth instrument format");
+        ensure!(self.format == FORMAT, "Invalid Tonwerft instrument format");
         ensure!(
             (self.version == VERSION && self.id.is_some_and(|id| !id.is_nil()))
                 || (self.version == UNIDENTIFIED_VERSION && self.id.is_none()),

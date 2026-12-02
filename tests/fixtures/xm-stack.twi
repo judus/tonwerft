@@ -1,5 +1,5 @@
 {
-  "format": "madsynth.instrument",
+  "format": "tonwerft.instrument",
   "version": 15,
   "voices": 8,
   "keyboard": {

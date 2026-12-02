@@ -1,5 +1,5 @@
 {
-  "format": "madsynth.patch",
+  "format": "tonwerft.patch",
   "instrument": "660252e4-c2a5-0953-94d2-af1f654d5d4f",
   "settings": {
     "cables": [
@@ -422,9 +422,9 @@
         "node": "LFO",
         "settings": {
           "settings": {
-            "depth": 0.49,
+            "depth": 0.30000001192092896,
             "phase": 0.0,
-            "rate": 0.4,
+            "rate": 0.4519846737384796,
             "shape": "triangle",
             "shared": true,
             "wide_rate": false
@@ -469,9 +469,9 @@
         "node": "Vibrato",
         "settings": {
           "settings": {
-            "depth": 0.49,
+            "depth": 0.0,
             "phase": 0.0,
-            "rate": 0.4,
+            "rate": 0.7686217427253723,
             "shape": "sine",
             "shared": true,
             "wide_rate": false
@@ -501,11 +501,11 @@
         "settings": {
           "settings": {
             "detune": 5.0,
-            "level": 0.82,
+            "level": 0.8999999761581421,
             "phase": 0.5,
             "pitch": 0.6712113618850708,
             "pulse_mix": 0.5,
-            "pulse_width": 0.28,
+            "pulse_width": 0.4000000059604645,
             "shape": {
               "combined": {
                 "pulse": true,
@@ -524,15 +524,15 @@
         "settings": {
           "settings": {
             "detune": 0.0,
-            "level": 0.82,
+            "level": 0.8999999761581421,
             "phase": 0.5,
             "pitch": 0.6712113618850708,
             "pulse_mix": 0.5,
-            "pulse_width": 0.28,
+            "pulse_width": 0.5,
             "shape": {
               "combined": {
-                "pulse": true,
-                "saw": false,
+                "pulse": false,
+                "saw": true,
                 "triangle": false
               }
             },
@@ -563,13 +563,13 @@
         "node": "Filter envelope",
         "settings": {
           "settings": {
-            "attack": 0.67,
+            "attack": 0.36000001430511475,
             "curve": "exponential",
-            "decay": 0.7,
+            "decay": 0.6808689832687378,
             "fast": false,
             "one_shot": false,
-            "release": 0.74,
-            "sustain": 0.74
+            "release": 0.550000011920929,
+            "sustain": 0.30000001192092896
           },
           "type": "envelope"
         }
@@ -578,9 +578,9 @@
         "node": "Low-pass filter",
         "settings": {
           "settings": {
-            "cutoff": 0.61,
+            "cutoff": 0.41999998688697815,
             "low_high": 0.0,
-            "resonance": 0.12,
+            "resonance": 0.11999999731779099,
             "response": "resonant_low_pass24",
             "tracking": "half"
           },

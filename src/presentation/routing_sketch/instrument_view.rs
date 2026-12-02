@@ -613,7 +613,7 @@ mod tests {
         assert_eq!(settings(&patch, second.module), other);
 
         let directory = tempfile::tempdir()?;
-        let file = directory.path().join("edited.madinstrument");
+        let file = directory.path().join("edited.twi");
         instrument_file::save(&patch, &file)?;
         let loaded = instrument_file::load(&file)?;
         assert_eq!(settings(&loaded, first.module), changed);
@@ -706,7 +706,7 @@ mod tests {
             }
         }
         let directory = tempfile::tempdir()?;
-        let file = directory.path().join("poly-mod.madinstrument");
+        let file = directory.path().join("poly-mod.twi");
         instrument_file::save(&patch, &file)?;
         assert_eq!(source_amounts(&instrument_file::load(&file)?), updated);
         Ok(())
@@ -777,7 +777,7 @@ mod tests {
         assert!(!arrangement.sections[0].modules.contains(&moving.module));
 
         let directory = tempfile::tempdir()?;
-        let destination = directory.path().join("front-panel.madinstrument");
+        let destination = directory.path().join("front-panel.twi");
         instrument_file::save(&patch, &destination)?;
         let restored = instrument_file::load(&destination)?;
         assert_eq!(restored.panel.as_ref(), Some(arrangement));

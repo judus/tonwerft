@@ -45,7 +45,7 @@ impl Rack {
                 return;
             }
             Action::OpenFile => {
-                let Some(path) = file_dialog().set_title("Open MadSynth Patch").pick_file() else {
+                let Some(path) = file_dialog().set_title("Open Tonwerft Patch").pick_file() else {
                     return;
                 };
                 self.session
@@ -58,7 +58,7 @@ impl Rack {
                 .map(|name| format!("Saved patch {name}")),
             Action::Export => {
                 let Some(path) = file_dialog()
-                    .set_title("Export MadSynth Patch")
+                    .set_title("Export Tonwerft Patch")
                     .set_file_name(format!("{}.{}", instrument.name, patch_file::EXTENSION))
                     .save_file()
                 else {
@@ -156,7 +156,7 @@ fn prompt_name(ui: &mut egui::Ui, instrument: &str, name: &mut String) -> Option
 }
 
 fn file_dialog() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("MadSynth patch", &[patch_file::EXTENSION])
+    rfd::FileDialog::new().add_filter("Tonwerft patch", &[patch_file::EXTENSION])
 }
 
 fn export_destination(mut path: PathBuf) -> Result<PathBuf> {

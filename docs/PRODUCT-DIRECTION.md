@@ -1,10 +1,10 @@
-# MadSynth product direction
+# Tonwerft product direction
 
 Working notes from 2026-12-01.
 
-## Build an instrument in MadSynth
+## Build an instrument in Tonwerft
 
-Use MadSynth as an instrument forge. An author patches the sound graph, reviews
+Use Tonwerft as an instrument forge. An author patches the sound graph, reviews
 the generated faceplate, arranges the modules in Edit Panel, and chooses which
 controls a player can use. A published instrument has a finished faceplate and
 can be played with its graph hidden. Sound presets can later store different
@@ -32,12 +32,12 @@ stable IDs so that styling and label edits can coexist with saved automation.
 
 | Form | How it runs |
 | --- | --- |
-| Rack instrument | MadSynth Rack loads the package directly and routes its events and audio. |
+| Rack instrument | Tonwerft Rack loads the package directly and routes its events and audio. |
 | VST3 | A plug-in bundles the package with a runtime and receives audio configuration, timed events, and automation from the DAW. It provides a playable panel and restores its state when the DAW reopens the project. |
 | Standalone app | A small player application uses the same instrument and manages its own audio and MIDI devices. |
 
-The three forms share graph preparation and playback. MadSynth already reads
-`.madinstrument` files and can prepare and render them without a desktop app or
+The three forms share graph preparation and playback. Tonwerft already reads
+`.twi` files and can prepare and render them without a desktop app or
 audio device. The export prototype would add host integration and packaging.
 [Headless playback](../src/headless.rs) ·
 [VST3 plug-in guide](https://steinbergmedia.github.io/vst3_dev_portal/pages/Tutorials/Code%2Byour%2Bfirst%2Bplug-in.html)

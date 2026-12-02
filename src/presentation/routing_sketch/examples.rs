@@ -411,7 +411,7 @@ mod tests {
         }
 
         let directory = tempfile::tempdir()?;
-        let path = directory.path().join("starter.madinstrument");
+        let path = directory.path().join("starter.twi");
         save(&starter, &path)?;
         let restored = load(&path)?;
         assert!(restored.nodes().any(|node| {

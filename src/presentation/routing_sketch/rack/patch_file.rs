@@ -9,9 +9,9 @@ use crate::instrument::patch::Patch;
 
 use super::super::{document, model::Diagram};
 
-const FORMAT: &str = "madsynth.patch";
+const FORMAT: &str = "tonwerft.patch";
 const VERSION: u32 = 2;
-pub(super) const EXTENSION: &str = "madpatch";
+pub(super) const EXTENSION: &str = "twp";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,11 +50,11 @@ impl PatchFile {
     }
 
     fn validate_format(&self, allow_legacy: bool) -> Result<()> {
-        ensure!(self.format == FORMAT, "Invalid MadSynth patch format");
+        ensure!(self.format == FORMAT, "Invalid Tonwerft patch format");
         ensure!(
             (self.version == VERSION && self.instrument.is_some_and(|owner| !owner.is_nil()))
                 || (allow_legacy && self.version == 1 && self.instrument.is_none()),
-            "Unsupported MadSynth patch version or missing instrument identity"
+            "Unsupported Tonwerft patch version or missing instrument identity"
         );
         Ok(())
     }

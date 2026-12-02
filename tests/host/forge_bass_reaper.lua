@@ -1,12 +1,12 @@
-local directory = assert(os.getenv("MADSYNTH_REAPER_TEST_DIR"))
-local phase = assert(os.getenv("MADSYNTH_REAPER_TEST_PHASE"))
+local directory = assert(os.getenv("TONWERFT_REAPER_TEST_DIR"))
+local phase = assert(os.getenv("TONWERFT_REAPER_TEST_PHASE"))
 local project = directory .. "/Forge Bass.rpp"
 local report = assert(io.open(directory .. "/" .. phase .. ".txt", "w"))
 
 local function add_bass(index)
     reaper.InsertTrackAtIndex(index, false)
     local track = assert(reaper.GetTrack(0, index))
-    local fx = reaper.TrackFX_AddByName(track, "VST3i: Forge Bass (MadSynth)", false, -1)
+    local fx = reaper.TrackFX_AddByName(track, "VST3i: Forge Bass (Tonwerft)", false, -1)
     assert(fx >= 0, "REAPER could not instantiate Forge Bass VST3")
     local ok, name = reaper.TrackFX_GetParamName(track, fx, 0)
     assert(ok and name == "Filter cutoff", name)

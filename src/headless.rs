@@ -11,13 +11,13 @@ use crate::{
     playback::{LIVE_KEYS, Playback},
 };
 
-/// A validated musical graph loaded from a `MadSynth` instrument document.
+/// A validated musical graph loaded from a `Tonwerft` instrument document.
 pub struct Instrument {
     graph: InstrumentGraph,
 }
 
 impl Instrument {
-    /// Load the musical graph from a current `.madinstrument` JSON document.
+    /// Load the musical graph from a current `.twi` JSON document.
     ///
     /// # Errors
     ///

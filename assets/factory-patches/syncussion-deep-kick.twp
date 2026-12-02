@@ -1,5 +1,5 @@
 {
-  "format": "madsynth.patch",
+  "format": "tonwerft.patch",
   "instrument": "a7748f68-2bda-1da2-ef30-06ebad6a34b0",
   "settings": {
     "cables": [
@@ -308,9 +308,9 @@
             "direction": "down",
             "fine": 0.5,
             "mode": "single",
-            "sweep_range": 0.56,
-            "sweep_time": 0.46,
-            "tune": 0.22
+            "sweep_range": 0.699999988079071,
+            "sweep_time": 0.6399999856948853,
+            "tune": 0.17000000178813934
           },
           "type": "percussion"
         }
@@ -321,7 +321,7 @@
           "settings": {
             "attack": 0.0,
             "curve": "exponential",
-            "decay": 0.53,
+            "decay": 0.6943018436431885,
             "fast": false,
             "one_shot": true,
             "release": 0.0,
@@ -334,7 +334,7 @@
         "node": "Width 1",
         "settings": {
           "settings": {
-            "cutoff": 0.65,
+            "cutoff": 0.5600000023841858,
             "low_high": 0.0,
             "resonance": 0.0,
             "response": "low_pass24"
@@ -384,9 +384,9 @@
             "direction": "down",
             "fine": 0.5,
             "mode": "fm_noise",
-            "sweep_range": 0.28,
-            "sweep_time": 0.37,
-            "tune": 0.52
+            "sweep_range": 0.20000000298023224,
+            "sweep_time": 0.550000011920929,
+            "tune": 0.46000000834465027
           },
           "type": "percussion"
         }
@@ -397,7 +397,7 @@
           "settings": {
             "attack": 0.0,
             "curve": "exponential",
-            "decay": 0.53,
+            "decay": 0.5759261846542358,
             "fast": false,
             "one_shot": true,
             "release": 0.0,
@@ -410,7 +410,7 @@
         "node": "Width 2",
         "settings": {
           "settings": {
-            "cutoff": 0.65,
+            "cutoff": 0.6899999976158142,
             "low_high": 0.0,
             "resonance": 0.0,
             "response": "low_pass24"

@@ -58,7 +58,7 @@ pub(super) struct Library {
 impl Default for Library {
     fn default() -> Self {
         Self {
-            user_root: app_data().map(|root| root.join("madsynth").join("patches")),
+            user_root: app_data().map(|root| root.join("tonwerft").join("patches")),
         }
     }
 }

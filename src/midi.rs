@@ -99,7 +99,7 @@ impl MidiInput {
         let controls = ControllerInbox::default();
         let inbox = controls.clone();
         let worker = thread::Builder::new()
-            .name("madsynth-midi".into())
+            .name("tonwerft-midi".into())
             .spawn(move || {
                 if let Err(error) = listen(&commands, &publisher, &mut output, &inbox, &wake) {
                     output.fail();
@@ -168,7 +168,7 @@ impl InputPort {
     fn open() -> Result<Self> {
         let seq = Seq::open(None, Some(Direction::Capture), true)
             .context("cannot open ALSA Sequencer")?;
-        seq.set_client_name(c"MadSynth")?;
+        seq.set_client_name(c"Tonwerft")?;
         let address = Addr {
             client: seq.client_id()?,
             port: seq.create_simple_port(

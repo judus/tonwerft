@@ -1,4 +1,4 @@
-# MadSynth
+# Tonwerft
 
 A native Rust synthesizer workbench built with eframe/egui and CPAL. The
 monophonic starter patch includes a sine/saw/pulse oscillator, low-pass filter,
@@ -21,15 +21,15 @@ The app opens in the **Rack** with **2-XM** loaded. Click an instrument's keyboa
 icon to route the shared keyboard and wheels to it. Click and hold a key, or play C4 through
 B4 with A W S E D F T G Y H U J. Closing the window releases the audio device.
 Build a release executable with `cargo build --release --locked`. Run
-`scripts/package-linux.sh /path/to/MadSynth-Linux-x86_64.tar.gz` to make the
+`scripts/package-linux.sh /path/to/Tonwerft-Linux-x86_64.tar.gz` to make the
 installable archive. See the [Linux preview instructions](docs/LINUX-PREVIEW.md)
 for setup and device recovery.
 
 ## Forge Bass VST3
 
 Forge Bass is a working example of one instrument definition running in both
-the MadSynth rack and a DAW. The bundle has the rack faceplate definition and
-two MadSynth patches in `Contents/Resources`. Open the definition with
+the Tonwerft rack and a DAW. The bundle has the rack faceplate definition and
+two Tonwerft patches in `Contents/Resources`. Open the definition with
 **Rack → Add Instrument…** and choose **Open Patch File…** from the instrument’s
 settings menu to load either patch. A DAW can use its standard plug-in controls to play the same
 engine, automate **Filter cutoff**, and save the cutoff with the DAW project.
@@ -58,7 +58,7 @@ The inspector shows instrument and module appearance settings, or the route
 and amount for a selected cable.
 
 **Save Instrument** writes the modules, settings, wiring and panel layout to a
-`.madinstrument` file and returns to the rack. Use **Rack → Add Instrument…**
+`.twi` file and returns to the rack. Use **Rack → Add Instrument…**
 to open a saved file or **Saved This Session** to add one you just saved.
 Each instrument header has a power button and a gear menu with
 **Edit Instrument…** and **Remove from Rack**. Saving an instrument updates every slot that uses it.
@@ -66,10 +66,10 @@ Removing a slot leaves its instrument file on disk.
 
 Drag an instrument by its header to move it up or down in the rack.
 **File → Save Rack…** saves the current device order, power states, mixer settings,
-and sequencer destinations to a `.madrack` file. **File → Open Rack…** replaces the current rack
+and sequencer destinations to a `.twf` file. **File → Open Rack…** replaces the current rack
 after all its instruments and patches load successfully. Built-in instruments
 travel with the rack. File-backed instruments stay linked to their
-`.madinstrument` definitions.
+`.twi` definitions.
 
 ## Instrument patches
 
@@ -89,10 +89,10 @@ and Field Unit. Change **Finish** in the instrument or module inspector to
 pick a palette or inherit its parent’s appearance.
 
 User patches live
-under `madsynth/patches/<instrument-id>/` in the user data directory. On Linux,
+under `tonwerft/patches/<instrument-id>/` in the user data directory. On Linux,
 that directory is `$XDG_DATA_HOME` or `~/.local/share`. Renaming or moving
 an instrument preserves its library. **Open Patch File…** and **Export Patch
-File…** support separate `.madpatch` files for sharing and earlier projects.
+File…** support separate `.twp` files for sharing and earlier projects.
 
 Save the rack to recall each slot's patch and any sound changes made in the
 rack. Factory and user selections use library references. To move a project
@@ -258,7 +258,7 @@ editing an instrument's presentation leaves its audio identical.
 
 One fail-fast gate runs rustfmt, compiler/Clippy checks for all workspace targets
 and features, Cargo tests, documentation checks and a build. Warnings and Clippy
-`all`/`pedantic` findings are errors. Unsafe code is forbidden in MadSynth.
+`all`/`pedantic` findings are errors. Unsafe code is forbidden in Tonwerft.
 Selected restriction lints reject unchecked unwrap/expect, explicit panics,
 unfinished placeholders, debug macros, console printing and forced process exit.
 Lint exceptions must be narrow and justified; conflicting restriction or
@@ -268,7 +268,7 @@ The Rust toolchain and dependency lockfile are pinned. Tests run without audio
 hardware and cover oscillator spectra/tuning, ADSR stage timing and edits,
 release/retrigger, command validation/overflow, stereo/sample-format conversion,
 draft reset and keyboard interaction. Native Linux playback is checked
-separately using only MadSynth's own PipeWire stream. Windows output remains
+separately using only Tonwerft's own PipeWire stream. Windows output remains
 unverified. No vulnerability audit, coverage threshold, platform CI or automatic
 real-time allocation instrumentation is configured yet. These checks do not
 prove architectural boundaries automatically.

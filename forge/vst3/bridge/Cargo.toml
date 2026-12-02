@@ -1,5 +1,5 @@
 [package]
-name = "madsynth-bass-bridge"
+name = "tonwerft-bass-bridge"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
@@ -10,7 +10,7 @@ crate-type = ["staticlib"]
 
 [dependencies]
 cxx = "=1.0.194"
-madsynth = { path = "../../..", default-features = false }
+tonwerft = { path = "../../..", default-features = false }
 
 [build-dependencies]
 cxx-build = "=1.0.194"

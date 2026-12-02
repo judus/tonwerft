@@ -678,7 +678,7 @@ fn loading_a_rack_recalls_effect_controls_power_and_routing_after_reordering() -
     assert!(rack.session.move_device(original, 2));
 
     let dir = tempfile::tempdir()?;
-    let file = dir.path().join("Effects.madrack");
+    let file = dir.path().join("Effects.twf");
     super::rack_file::save(&rack.session, &file)?;
     let mut restored = Rack::default();
     super::rack_file::open(&mut restored.session, &file)?;
@@ -724,7 +724,7 @@ fn arrangement_recalls_after_rack_reorder_and_rejects_invalid_targets() -> anyho
     rack.session.arrangement.bpm = 123;
     rack.session.arrangement.tracks[2].chain = vec![Bank::B, Bank::A];
     let dir = tempfile::tempdir()?;
-    let path = dir.path().join("Transport.madrack");
+    let path = dir.path().join("Transport.twf");
     super::rack_file::save(&rack.session, &path)?;
     let mut restored = Rack::default();
     super::rack_file::open(&mut restored.session, &path)?;
@@ -775,7 +775,7 @@ fn the_transport_demo_exports_a_playable_stereo_wav_with_its_return() -> anyhow:
     rack.session.return_level = 0.75;
     rack.session.add_effect(Kind::Delay, Some(Target::Return));
     let directory = tempfile::tempdir()?;
-    let project = directory.path().join("Demo.madrack");
+    let project = directory.path().join("Demo.twf");
     super::rack_file::export_portable(&rack.session, &project)?;
     super::rack_file::open(&mut rack.session, &project)?;
     assert_eq!(rack.session.effects[0].target, Some(Target::Return));

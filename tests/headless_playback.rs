@@ -1,12 +1,12 @@
 //! Integration tests of instrument loading, routing, and offline sound.
 
 use anyhow::{Context, Result};
-use madsynth::{Instrument, InstrumentPlayer};
 use serde_json::{Value, json};
+use tonwerft::{Instrument, InstrumentPlayer};
 
-const STARTER: &[u8] = include_bytes!("fixtures/starter.madinstrument");
-const XM_STACK: &[u8] = include_bytes!("fixtures/xm-stack.madinstrument");
-const BASS_KICK: &[u8] = include_bytes!("fixtures/bass-kick.madinstrument");
+const STARTER: &[u8] = include_bytes!("fixtures/starter.twi");
+const XM_STACK: &[u8] = include_bytes!("fixtures/xm-stack.twi");
+const BASS_KICK: &[u8] = include_bytes!("fixtures/bass-kick.twi");
 const SAMPLE_RATE: u32 = 48_000;
 const CHORD: [u8; 3] = [48, 55, 60];
 

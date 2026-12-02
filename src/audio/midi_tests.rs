@@ -91,7 +91,7 @@ impl ControlSink for SelectedInstrument<'_> {
 
 #[test]
 fn midi_wheels_follow_authored_routes_like_the_virtual_wheels() -> anyhow::Result<()> {
-    let json = include_bytes!("../../tests/fixtures/starter.madinstrument");
+    let json = include_bytes!("../../tests/fixtures/starter.twi");
     let document: InstrumentFile = serde_json::from_slice(json)?;
     let graph = document.graph()?;
     let Prepared::Keyboard(program) = graph.prepare() else {
