@@ -125,7 +125,7 @@ fn rack_recalls_two_patches_of_one_instrument_and_preserves_live_edits() -> Resu
             .as_ref()
             .map(|patch| &patch.source),
         Some(&Source::File {
-            path: moved.join("High.twp")
+            path: moved.join("High.twp").canonicalize()?
         })
     );
     assert_eq!(
@@ -134,7 +134,7 @@ fn rack_recalls_two_patches_of_one_instrument_and_preserves_live_edits() -> Resu
             .as_ref()
             .map(|patch| &patch.source),
         Some(&Source::File {
-            path: moved.join("Low.twp")
+            path: moved.join("Low.twp").canonicalize()?
         })
     );
     let frames = rack.audio_frame();
@@ -232,7 +232,7 @@ fn an_invalid_or_missing_patch_leaves_the_live_slot_and_rack_intact() -> Result<
     assert_eq!(
         session.devices[0].patch.as_ref().map(|patch| &patch.source),
         Some(&Source::File {
-            path: patch_path.clone()
+            path: patch_path.canonicalize()?
         })
     );
     let different = directory.path().join("Different.twp");
