@@ -1,12 +1,15 @@
 //! Editable pattern and sample-clocked sixteenth-note transport.
 
+#[cfg(feature = "desktop")]
+pub(crate) mod arrangement;
+
 pub(crate) const STEPS: usize = 16;
 pub(crate) const MIN_BPM: u16 = 40;
 pub(crate) const MAX_BPM: u16 = 240;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct BassStep {
+pub(crate) struct NoteStep {
     pub(crate) note: u8,
     pub(crate) enabled: bool,
 }
@@ -15,7 +18,7 @@ pub(crate) struct BassStep {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Pattern {
     pub(crate) bpm: u16,
-    pub(crate) bass: [BassStep; STEPS],
+    pub(crate) bass: [NoteStep; STEPS],
     pub(crate) kick: [bool; STEPS],
 }
 
@@ -23,7 +26,7 @@ impl Default for Pattern {
     fn default() -> Self {
         Self {
             bpm: 120,
-            bass: [BassStep {
+            bass: [NoteStep {
                 note: 36,
                 enabled: false,
             }; STEPS],

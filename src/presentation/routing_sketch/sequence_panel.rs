@@ -4,106 +4,18 @@ use std::ops::RangeInclusive;
 
 use eframe::egui::{self, RichText};
 
-use super::rack_panel;
-
 use crate::{
     presentation::{
         components::{ButtonIcon, button, icon_button},
         keyboard::note_name,
-        theme::{self, DeviceTheme},
+        theme,
     },
-    sequencer::{BassStep, MAX_BPM, MIN_BPM, Pattern, STEPS},
+    sequencer::{MAX_BPM, MIN_BPM, NoteStep, Pattern, STEPS},
 };
 
-const STEP_WIDTH: f32 = 36.0;
+pub(super) const STEP_WIDTH: f32 = 36.0;
 const FADER_HEIGHT: f32 = 128.0;
 const BASS_FADER_RANGE: RangeInclusive<u8> = 24..=48; // C1–C3
-
-const RACK_PATTERNS: [[u8; STEPS]; 2] = [
-    [
-        36, 31, 36, 39, 33, 36, 43, 31, 36, 31, 36, 46, 33, 43, 39, 31,
-    ],
-    [
-        48, 40, 44, 32, 44, 39, 36, 39, 47, 41, 36, 29, 41, 44, 36, 32,
-    ],
-];
-
-pub(super) fn show_rack_previews(ui: &mut egui::Ui, device: &DeviceTheme) {
-    let fader_height = (ui.available_height() * 0.28).clamp(26.0, 82.0);
-    egui::Panel::bottom("instrument-sequencers")
-        .frame(egui::Frame::NONE)
-        .show_separator_line(false)
-        .show(ui, |ui| {
-            let gap = rack_panel::GAP;
-            let deck_height = fader_height + 64.0;
-            let (deck, painter) = ui.allocate_painter(
-                egui::vec2(ui.available_width(), deck_height),
-                egui::Sense::hover(),
-            );
-            painter.rect_filled(deck.rect, 0, rack_panel::tray(device));
-            let tray = deck.rect.shrink(gap);
-            let width = (tray.width() - gap) / 2.0;
-            for (index, pattern) in (0_u16..).zip(RACK_PATTERNS) {
-                let offset = egui::vec2(f32::from(index) * (width + gap), 0.0);
-                let panel =
-                    egui::Rect::from_min_size(tray.min + offset, egui::vec2(width, tray.height()));
-                let title = format!("Sequencer {}", index + 1);
-                let bank = rack_panel::paint(&painter, panel, device, &title);
-                let mut child = ui.new_child(
-                    egui::UiBuilder::new()
-                        .id_salt(("rack-step-bank", index))
-                        .max_rect(bank),
-                );
-                rack_preview(&mut child, bank, device, pattern, fader_height);
-            }
-            ui.add_space(gap);
-        });
-}
-
-fn rack_preview(
-    ui: &mut egui::Ui,
-    rack: egui::Rect,
-    device: &DeviceTheme,
-    notes: [u8; STEPS],
-    fader_height: f32,
-) {
-    let step_width = rack.width() / notes.iter().map(|_| 1.0).sum::<f32>();
-    ui.spacing_mut().slider_width = fader_height;
-    ui.spacing_mut().interact_size.y = step_width.min(22.0);
-    let fader_width = ui
-        .spacing()
-        .interact_size
-        .y
-        .max(ui.text_style_height(&egui::TextStyle::Body));
-    ui.visuals_mut().disabled_alpha = 1.0;
-    rack_panel::style_faders(ui, device);
-    ui.disable();
-    let fader_top = rack.top() + 2.0;
-    for (step, mut note) in (0_u16..).zip(notes) {
-        let on_beat = step % 4 == 0;
-        if on_beat {
-            let left = rack.left() + f32::from(step) * step_width;
-            let group = egui::Rect::from_min_size(
-                egui::pos2(left, rack.top()),
-                egui::vec2(step_width * 4.0 - 2.0, rack.height()),
-            );
-            ui.painter().rect_filled(group, 2, rack_panel::tray(device));
-        }
-        let center = rack.left() + (f32::from(step) + 0.5) * step_width;
-        let slot = egui::Rect::from_min_size(
-            egui::pos2(center - fader_width * 0.5, fader_top),
-            egui::vec2(fader_width, fader_height),
-        );
-        ui.put(slot, pitch_slider(&mut note));
-        ui.painter().text(
-            egui::pos2(center, rack.bottom() - 5.0),
-            egui::Align2::CENTER_CENTER,
-            (step + 1).to_string(),
-            egui::FontId::monospace(9.0),
-            if on_beat { device.accent } else { theme::MUTED },
-        );
-    }
-}
 
 pub(super) fn show(
     ui: &mut egui::Ui,
@@ -186,7 +98,7 @@ pub(super) fn show(
         });
 }
 
-fn pitch_fader(ui: &mut egui::Ui, index: usize, step: &mut BassStep) {
+fn pitch_fader(ui: &mut egui::Ui, index: usize, step: &mut NoteStep) {
     ui.allocate_ui_with_layout(
         egui::vec2(STEP_WIDTH, FADER_HEIGHT),
         egui::Layout::top_down(egui::Align::Center),
@@ -210,7 +122,7 @@ fn pitch_slider(note: &mut u8) -> egui::Slider<'_> {
         .handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.45 })
 }
 
-fn step_toggle(ui: &mut egui::Ui, lane: &str, index: usize, enabled: &mut bool) {
+pub(super) fn step_toggle(ui: &mut egui::Ui, lane: &str, index: usize, enabled: &mut bool) {
     let label = RichText::new(if *enabled { "●" } else { "·" }).monospace();
     if ui
         .add_sized([STEP_WIDTH, 22.0], button(label).selected(*enabled))

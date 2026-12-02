@@ -11,6 +11,7 @@ mod patch_strip;
 mod rack_file;
 mod reorder;
 mod session;
+mod transport;
 
 use std::collections::{HashMap, HashSet};
 
@@ -24,7 +25,7 @@ use super::{
     model::Diagram,
     playback::Performance,
     rack_panel::{self, RackFrame},
-    sequence_panel, sound_lab,
+    sound_lab,
 };
 use crate::{
     application::PlaybackRequest,
@@ -34,7 +35,7 @@ use crate::{
     playback::{
         Edge,
         rack::{
-            DRAFT_DEVICE, DeviceFrame, InputFrame, NoteSource,
+            DRAFT_DEVICE, DeviceFrame, InputFrame, NoteSource, Playheads,
             effects::{Id as EffectId, Insert, Target},
             mix::ChannelMix,
         },
@@ -61,6 +62,7 @@ pub(in crate::presentation) struct Rack {
     patch_dialog: Option<patch_dialog::Dialog>,
     patch_rename: Option<patch_strip::Rename>,
     mixer: mixer::Panel,
+    transport: transport::Panel,
     #[cfg(target_os = "linux")]
     midi_learn: midi::Learn,
 }
@@ -84,6 +86,7 @@ impl Default for Rack {
             patch_dialog: None,
             patch_rename: None,
             mixer: mixer::Panel::default(),
+            transport: transport::Panel::default(),
             #[cfg(target_os = "linux")]
             midi_learn: midi::Learn::default(),
         }
@@ -129,6 +132,7 @@ impl Rack {
             if result.is_ok() {
                 self.reveal_selected();
                 self.collapsed_devices.clear();
+                self.transport.playing = false;
                 #[cfg(target_os = "linux")]
                 {
                     self.midi_learn = midi::Learn::default();
@@ -231,6 +235,18 @@ impl Rack {
         });
         ui.menu_button("Examples", |ui| {
             type Example = (&'static str, fn() -> Diagram);
+            if ui
+                .add_enabled(
+                    self.session.arrangement.tracks.len()
+                        <= crate::sequencer::arrangement::TRACK_LIMIT - 3,
+                    egui::Button::new("Add Transport Demo"),
+                )
+                .clicked()
+            {
+                self.session.add_transport_demo();
+                self.status = Some(("Added Syncussion and bass transport tracks".into(), false));
+                ui.close();
+            }
             let examples: [Example; 10] = [
                 ("PRO-800", examples::pro_800),
                 ("Syncussion", examples::syncussion),
@@ -352,7 +368,7 @@ impl Rack {
         &mut self,
         ui: &mut egui::Ui,
         finish: Finish,
-        playhead: Option<(usize, u8)>,
+        playheads: Playheads,
         master_peaks: [f64; 2],
     ) -> InputFrame {
         let candidate = self.audition_id();
@@ -376,7 +392,7 @@ impl Rack {
                     .exact_size(RackFrame::DOCK_OVERHEAD + keyboard_height)
                     .show(ui, |ui| self.keyboard(ui, finish, &mut notes));
                 if self.editing() {
-                    self.show_editor(ui, finish, playhead);
+                    self.show_editor(ui, finish, playheads.instrument);
                 } else {
                     self.mixer.dock(
                         ui,
@@ -389,7 +405,7 @@ impl Rack {
                         rack_edges,
                         ui.available_rect_before_wrap().y_range(),
                     ));
-                    self.show_rack(ui, finish, playhead);
+                    self.show_rack(ui, finish, playheads);
                 }
             });
         self.discard_dialog(ui);
@@ -503,6 +519,7 @@ impl Rack {
     fn audio_frame(&mut self) -> InputFrame {
         let mut frame = InputFrame {
             master_level: self.session.master_level,
+            transport: self.session.arrangement.plan(self.transport.playing),
             ..InputFrame::default()
         };
         self.performance.retain(|id, _| {
@@ -616,9 +633,8 @@ impl Rack {
         }
     }
 
-    fn rack_playback_targets(&mut self) -> (Vec<(usize, String)>, bool) {
+    fn rack_playback_targets(&mut self) -> Vec<(usize, String)> {
         let mut targets = Vec::new();
-        let mut has_sequence = false;
         for slot in &self.session.devices {
             let instrument = &self.session.instruments[slot.instrument];
             let prepared = self
@@ -626,22 +642,22 @@ impl Rack {
                 .entry(slot.id)
                 .or_default()
                 .prepared(&slot.diagram.graph);
-            match prepared {
-                Prepared::Keyboard(_) => targets.push((slot.id, instrument.label().to_owned())),
-                Prepared::Sequence { .. } => has_sequence = true,
-                Prepared::Invalid(_) => {}
+            if matches!(prepared, Prepared::Keyboard(_)) {
+                targets.push((slot.id, instrument.label().to_owned()));
             }
         }
-        (targets, has_sequence)
+        targets
     }
 
-    fn show_rack(&mut self, ui: &mut egui::Ui, finish: Finish, playhead: Option<(usize, u8)>) {
+    fn show_rack(&mut self, ui: &mut egui::Ui, finish: Finish, playheads: Playheads) {
+        let targets = self.rack_playback_targets();
+        self.transport
+            .show(ui, &mut self.session, &targets, playheads.rack, finish);
         if self.session.devices.is_empty() && self.session.effects.is_empty() {
             ui.label("The rack is empty");
             ui.menu_button("Add Device", |ui| self.rack_menu(ui));
             return;
         }
-        let (targets, has_sequence) = self.rack_playback_targets();
         let audio_channels: Vec<_> = self
             .session
             .devices
@@ -659,16 +675,6 @@ impl Rack {
                 )
             })
             .collect();
-        if !has_sequence
-            && self.session.devices.iter().any(|device| {
-                self.session.instruments[device.instrument]
-                    .diagram
-                    .nodes()
-                    .any(|node| node.title.starts_with("XM 1 · ") || node.title == "Saw oscillator")
-            })
-        {
-            sequence_panel::show_rack_previews(ui, finish.device());
-        }
         let bounds = egui::Rect::from_x_y_ranges(
             ui.clip_rect().x_range(),
             ui.available_rect_before_wrap().y_range(),
@@ -689,7 +695,7 @@ impl Rack {
                 let headers = self.show_instruments(
                     ui,
                     finish,
-                    playhead,
+                    playheads.instrument,
                     &targets,
                     reveal_device,
                     &mut action,

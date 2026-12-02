@@ -39,7 +39,7 @@ fn render_at_width(
             time,
             ..Default::default()
         },
-        |ui| playback = rack.show(ui, Finish::default(), None, [0.0; 2]),
+        |ui| playback = rack.show(ui, Finish::default(), super::Playheads::default(), [0.0; 2]),
     );
     output.textures_delta.clear();
     (output, playback)
@@ -695,5 +695,61 @@ fn loading_a_rack_recalls_effect_controls_power_and_routing_after_reordering() -
     restored.session.remove(1);
     assert_eq!(restored.session.effects[0].target, None);
     assert_eq!(restored.audio_frame().inserts.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn arrangement_recalls_after_rack_reorder_and_rejects_invalid_targets() -> anyhow::Result<()> {
+    use crate::sequencer::arrangement::{Bank, Voice};
+
+    let mut rack = Rack::default();
+    let live = rack.session.selected;
+    rack.session.add_transport_demo();
+    assert_eq!(rack.session.selected, live);
+    assert_eq!(rack.session.arrangement.tracks.len(), 3);
+    let drum = rack.session.arrangement.tracks[0]
+        .destination
+        .context("No drum destination")?;
+    assert!(rack.session.move_device(drum, 0));
+    let bass = rack.session.arrangement.tracks[2]
+        .destination
+        .context("No bass destination")?;
+    rack.session.arrangement.bpm = 123;
+    rack.session.arrangement.tracks[2].chain = vec![Bank::B, Bank::A];
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("Transport.madrack");
+    super::rack_file::save(&rack.session, &path)?;
+    let mut restored = Rack::default();
+    super::rack_file::open(&mut restored.session, &path)?;
+    assert_eq!(restored.session.arrangement.bpm, 123);
+    assert_eq!(
+        restored.session.arrangement.tracks[2].chain,
+        vec![Bank::B, Bank::A]
+    );
+    assert_eq!(
+        restored.session.arrangement.tracks[1].voice,
+        Voice::Drum { note: 38 }
+    );
+    assert_eq!(
+        restored.session.arrangement.tracks[1].destination,
+        Some(restored.session.devices[0].id)
+    );
+    let bass_position = rack
+        .session
+        .devices
+        .iter()
+        .position(|device| device.id == bass)
+        .context("Missing bass slot")?;
+    assert_eq!(
+        restored.session.arrangement.tracks[2].destination,
+        Some(restored.session.devices[bass_position].id)
+    );
+
+    let mut json: serde_json::Value = super::super::document::read(&path)?;
+    json["arrangement"]["tracks"][0]["destination"] = 999.into();
+    super::super::document::write(&path, &json)?;
+    let before = restored.session.arrangement.clone();
+    assert!(super::rack_file::open(&mut restored.session, &path).is_err());
+    assert_eq!(restored.session.arrangement, before);
     Ok(())
 }

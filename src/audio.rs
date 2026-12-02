@@ -18,11 +18,12 @@ use crate::{
     playback::{
         Command, Edge,
         rack::{
-            NoteSource, RackLayout, RackPlayback,
+            NoteSource, Playhead, Playheads, RackLayout, RackPlayback,
             effects::{EffectLayout, Insert},
             mix::ChannelMix,
         },
     },
+    sequencer::arrangement::Plan as TransportPlan,
 };
 
 #[cfg(target_os = "linux")]
@@ -38,6 +39,7 @@ pub(crate) enum RackMessage {
     Slots(RackLayout),
     Effects(EffectLayout),
     EffectControls(Insert),
+    Transport(TransportPlan),
     Configure(usize, Command),
     ChannelMix(usize, ChannelMix),
     MasterLevel(f64),
@@ -201,6 +203,7 @@ impl ControlReader {
                     self.retire(Retired::Effects(rack.replace_effects(effects)));
                 }
                 RackMessage::EffectControls(insert) => rack.set_effect(insert),
+                RackMessage::Transport(plan) => rack.set_transport(&plan),
                 RackMessage::Configure(id, control) => rack.configure(id, &control),
                 RackMessage::ChannelMix(id, mix) => rack.set_channel_mix(id, mix),
                 RackMessage::MasterLevel(level) => rack.set_master_level(level),
@@ -260,6 +263,7 @@ struct StreamState {
     dropouts: AtomicUsize,
     step: AtomicU8,
     sequencer: AtomicUsize,
+    rack_position: AtomicU64,
     next_block: AtomicU64,
     master_peaks: [AtomicU64; 2],
     #[cfg(target_os = "linux")]
@@ -273,6 +277,7 @@ impl Default for StreamState {
             dropouts: AtomicUsize::new(0),
             step: AtomicU8::new(STOPPED),
             sequencer: AtomicUsize::new(0),
+            rack_position: AtomicU64::new(0),
             next_block: AtomicU64::new(0),
             master_peaks: std::array::from_fn(|_| AtomicU64::new(0)),
             #[cfg(target_os = "linux")]
@@ -348,6 +353,7 @@ impl AudioOutput {
     pub(crate) fn stop(&mut self) {
         drop(self.stream.take());
         self.state.step.store(STOPPED, Ordering::Relaxed);
+        self.state.rack_position.store(0, Ordering::Relaxed);
     }
 
     pub(crate) fn status(&self) -> Cow<'_, str> {
@@ -362,9 +368,20 @@ impl AudioOutput {
         }
     }
 
-    pub(crate) fn playhead(&self) -> Option<(usize, u8)> {
+    pub(crate) fn playheads(&self) -> Playheads {
         let step = self.state.step.load(Ordering::Acquire);
-        (step != STOPPED).then(|| (self.state.sequencer.load(Ordering::Relaxed), step))
+        let instrument =
+            (step != STOPPED).then(|| (self.state.sequencer.load(Ordering::Relaxed), step));
+        let bytes = self
+            .state
+            .rack_position
+            .load(Ordering::Relaxed)
+            .to_le_bytes();
+        let rack = (bytes[0] != 0).then(|| Playhead {
+            step: bytes[0] - 1,
+            bar: u32::from_le_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]),
+        });
+        Playheads { instrument, rack }
     }
 
     pub(crate) fn take_master_peaks(&self) -> [f64; 2] {
@@ -459,6 +476,10 @@ fn build<T: SizedSample + FromSample<f64>>(
                 step
             });
             state.step.store(step, Ordering::Release);
+            let position = rack.transport_playhead().map_or(0, |position| {
+                (u64::from(position.bar) << 8) | (u64::from(position.step) + 1)
+            });
+            state.rack_position.store(position, Ordering::Relaxed);
         },
         on_error,
         Some(std::time::Duration::from_secs(2)),

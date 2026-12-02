@@ -1,15 +1,21 @@
 //! Rack event delivery and audio mixing on the sample clock.
 
 use super::{Command, Edge, Playback, TimedNote};
-use crate::generator::{Note, SampleRate};
+use crate::{
+    generator::{Note, SampleRate},
+    sequencer::arrangement::{Plan as TransportPlan, TRACK_LIMIT},
+};
 
 #[cfg(target_os = "linux")]
 mod midi;
 
 pub(crate) mod effects;
 pub(crate) mod mix;
+mod transport;
 use effects::{EffectLayout, Insert, Target};
 use mix::{ChannelMix, Gain};
+pub(crate) use transport::Playhead;
+use transport::Transport;
 
 #[cfg(test)]
 mod mix_tests;
@@ -18,6 +24,12 @@ mod mix_tests;
 use crate::performance::{MidiEvent, WheelOverrides};
 #[cfg(target_os = "linux")]
 use midi::MidiPerformance;
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Playheads {
+    pub(crate) instrument: Option<(usize, u8)>,
+    pub(crate) rack: Option<Playhead>,
+}
 
 pub(crate) const DRAFT_DEVICE: usize = usize::MAX;
 
@@ -37,6 +49,7 @@ pub(crate) struct DeviceFrame {
 pub(crate) struct InputFrame {
     pub(crate) devices: Vec<DeviceFrame>,
     pub(crate) inserts: Vec<Insert>,
+    pub(crate) transport: Result<TransportPlan, &'static str>,
     pub(crate) master_level: f64,
     pub(crate) keyboard: Option<usize>,
     #[cfg(target_os = "linux")]
@@ -49,6 +62,7 @@ impl Default for InputFrame {
         Self {
             devices: Vec::new(),
             inserts: Vec::new(),
+            transport: Ok(TransportPlan::default()),
             master_level: 1.0,
             keyboard: None,
             #[cfg(target_os = "linux")]
@@ -107,6 +121,7 @@ impl RackLayout {
 pub(crate) struct RackPlayback {
     slots: Vec<Slot>,
     effects: EffectLayout,
+    transport: Transport,
     keyboard: Option<usize>,
     master: Gain,
     gain_ramp_frames: u32,
@@ -121,6 +136,7 @@ impl RackPlayback {
         Self {
             slots: Vec::new(),
             effects: EffectLayout::default(),
+            transport: Transport::new(rate),
             keyboard: None,
             master: Gain::default(),
             gain_ramp_frames: rate.hz().div_ceil(200),
@@ -154,7 +170,18 @@ impl RackPlayback {
         next.slots.sort_unstable_by_key(|slot| slot.id);
         std::mem::swap(&mut self.slots, &mut next.slots);
         self.update_mix();
+        self.transport.invalidate_destinations();
         next
+    }
+
+    pub(crate) fn set_transport(&mut self, plan: &TransportPlan) {
+        for (target, note) in self.transport.configure(plan).into_iter().flatten() {
+            self.deliver(target, Edge::Off(note));
+        }
+    }
+
+    pub(crate) fn transport_playhead(&self) -> Option<Playhead> {
+        self.transport.playhead()
     }
 
     pub(crate) fn replace_effects(&mut self, layout: EffectLayout) -> EffectLayout {
@@ -170,7 +197,12 @@ impl RackPlayback {
             let player = &mut self.slots[index].playback;
             let before = player.accepts_notes();
             player.apply(command);
-            if before && !player.accepts_notes() {
+            let after = player.accepts_notes();
+            if before != after {
+                self.transport.invalidate_destinations();
+            }
+            if before && !after {
+                self.transport.forget_destination(id);
                 for source in &mut self.slots {
                     for sent in &mut source.sent {
                         if sent.is_some_and(|(target, _)| target == id) {
@@ -329,7 +361,36 @@ impl RackPlayback {
         })
     }
 
+    fn reconcile_note(
+        &mut self,
+        previous: Option<transport::Address>,
+        next: Option<transport::Address>,
+    ) {
+        if previous != next {
+            if let Some((target, note)) = previous {
+                self.deliver(target, Edge::Off(note));
+            }
+            if let Some((target, note)) = next {
+                self.deliver(target, Edge::press(note));
+            }
+        }
+    }
+
+    fn advance_transport(&mut self) {
+        if self.transport.advance() {
+            for index in 0..TRACK_LIMIT {
+                let next = self
+                    .transport
+                    .request(index)
+                    .filter(|(target, _)| self.active_target(Some(*target)).is_some());
+                let previous = std::mem::replace(self.transport.sent(index), next);
+                self.reconcile_note(previous, next);
+            }
+        }
+    }
+
     pub(crate) fn next_frame(&mut self) -> [f64; 2] {
+        self.advance_transport();
         for slot in &mut self.slots {
             slot.playback.advance_sequence();
         }
@@ -340,16 +401,8 @@ impl RackPlayback {
                     self.active_target(self.slots[index].routes[lane])
                         .map(|target| (target, note))
                 });
-                let sent = &mut self.slots[index].sent[lane];
-                if *sent != next {
-                    let previous = std::mem::replace(sent, next);
-                    if let Some((target, note)) = previous {
-                        self.deliver(target, Edge::Off(note));
-                    }
-                    if let Some((target, note)) = next {
-                        self.deliver(target, Edge::press(note));
-                    }
-                }
+                let previous = std::mem::replace(&mut self.slots[index].sent[lane], next);
+                self.reconcile_note(previous, next);
             }
         }
         let mut sum = [0.0; 2];

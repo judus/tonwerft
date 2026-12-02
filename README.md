@@ -79,6 +79,18 @@ that lane to another keyboard instrument. The **Step sequencer** example is
 a source-only device for building your own rack routing. See the [routing
 notes](docs/ROUTING-SKETCH.md) for signal flow.
 
+## Rack sequencer
+
+The **Rack Sequencer** has a single BPM setting and Play/Stop. Add melodic
+or fixed-note drum tracks and choose an instrument for each track. Each
+track has four 16-step patterns (A–D). Select a pattern to cue it for the
+next bar, or use **Chain** to choose the sequence of bars for that track.
+The rack saves the tempo, patterns, chains, and destinations.
+
+**Rack → Examples → Add Transport Demo** creates Syncussion and bass tracks
+and targets 2-XM for live playing. Play the rack to hear both sequenced
+instruments while the keyboard or MIDI controller plays the live part.
+
 ## Rack mixer
 
 Open **View → Mixer** to balance the instruments while they play. Each audio
@@ -101,8 +113,8 @@ master inserts run before the master fader. Rack effects pair side by side
 when there is room and stack in narrower windows. The power button bypasses
 the effect while passing the original audio.
 
-Rack format version 5 saves effect settings, insert destinations and power
-alongside the mixer and patch selections. Racks saved in versions 2–4 still open.
+Rack format version 6 saves the arrangement and effect settings alongside
+the mixer and patch selections. Racks saved in versions 2–5 still open.
 
 [Syncussion reference notes](docs/SYNCUSSION.md)
 

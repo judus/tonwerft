@@ -10,9 +10,10 @@ use crate::{
     effects::{Kind, Settings},
     instrument::controls::Parameter,
     playback::rack::{effects::Target, mix::ChannelMix},
+    sequencer::arrangement::{Arrangement, TRACK_LIMIT, Track, Voice},
 };
 
-use super::super::{document, editor::Editor, instrument_file, model::Diagram};
+use super::super::{document, editor::Editor, examples, instrument_file, model::Diagram};
 use super::{
     patch_file,
     patch_library::{Library, PatchEntry, Source},
@@ -62,6 +63,7 @@ pub(super) struct Session {
     pub(super) instruments: Vec<Instrument>,
     pub(super) devices: Vec<Device>,
     pub(super) effects: Vec<RackEffect>,
+    pub(super) arrangement: Arrangement,
     pub(super) selected: Option<usize>,
     pub(super) midi: Routing,
     pub(super) master_level: f64,
@@ -76,6 +78,7 @@ impl Default for Session {
             instruments: Vec::new(),
             devices: Vec::new(),
             effects: Vec::new(),
+            arrangement: Arrangement::default(),
             selected: None,
             midi: Routing::default(),
             master_level: 1.0,
@@ -87,6 +90,13 @@ impl Default for Session {
 }
 
 impl Session {
+    pub(super) fn add_track(&mut self, voice: Voice, target: Option<usize>) -> Option<&mut Track> {
+        let id = (0..TRACK_LIMIT)
+            .find(|id| self.arrangement.tracks.iter().all(|track| track.id != *id))?;
+        self.arrangement.tracks.push(Track::new(id, voice, target));
+        self.arrangement.tracks.last_mut()
+    }
+
     pub(super) fn add_effect(&mut self, kind: Kind, target: Option<Target>) -> usize {
         self.place_effect(Settings::new(kind), target, true)
     }
@@ -136,6 +146,7 @@ impl Session {
         self.midi = Routing::default();
         self.devices.clear();
         self.effects.clear();
+        self.arrangement = Arrangement::default();
         for (instrument, powered) in devices {
             self.place(instrument, powered);
         }
@@ -155,6 +166,42 @@ impl Session {
             diagram,
         });
         self.add(index);
+    }
+
+    pub(super) fn add_transport_demo(&mut self) {
+        let live = self.devices.iter().find_map(|device| {
+            (self.instruments[device.instrument].name == "2-XM" && device.powered)
+                .then_some(device.id)
+        });
+        self.add_example("Syncussion", examples::syncussion());
+        let drums = self.selected;
+        self.add_example("Bass", examples::starter());
+        let bass = self.selected;
+        for (name, note, steps) in [
+            ("Kick", 36, &[0, 4, 8, 12][..]),
+            ("Percussion", 38, &[4, 10, 12, 15][..]),
+        ] {
+            if let Some(track) = self.add_track(Voice::Drum { note }, drums) {
+                track.name = name.into();
+                for &index in steps {
+                    track.banks[0][index].enabled = true;
+                }
+            }
+        }
+        if let Some(track) = self.add_track(Voice::Melodic, bass) {
+            track.name = "Bass".into();
+            for (index, note) in [(0, 36), (3, 36), (6, 43), (8, 36), (11, 39), (14, 31)] {
+                track.banks[0][index] = crate::sequencer::NoteStep {
+                    note,
+                    enabled: true,
+                };
+            }
+        }
+        if let Some(id) = live {
+            self.selected = Some(id);
+        } else {
+            self.add_example("2-XM", examples::xm_stack());
+        }
     }
 
     pub(super) fn add_file(&mut self, path: &Path) -> Result<String> {
@@ -270,6 +317,11 @@ impl Session {
     pub(super) fn remove(&mut self, index: usize) {
         let removed = self.devices.remove(index);
         self.midi.remove_device(removed.id);
+        for track in &mut self.arrangement.tracks {
+            if track.destination == Some(removed.id) {
+                track.destination = None;
+            }
+        }
         for effect in &mut self.effects {
             if effect.target == Some(Target::Channel(removed.id)) {
                 effect.target = None;

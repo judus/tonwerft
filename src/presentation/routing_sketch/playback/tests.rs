@@ -410,7 +410,7 @@ fn kick_step_edits_wait_for_the_next_pass_and_stop_clears_the_playhead() -> Resu
 
 #[test]
 fn muted_bass_pitch_edits_play_when_reenabled_on_the_next_pass() -> Result<(), &'static str> {
-    use crate::{generator::Note, playback::Playback, sequencer::BassStep};
+    use crate::{generator::Note, playback::Playback, sequencer::NoteStep};
 
     let mut diagram = examples::jam();
     let rate = SampleRate::new(48_000)?;
@@ -418,7 +418,7 @@ fn muted_bass_pitch_edits_play_when_reenabled_on_the_next_pass() -> Result<(), &
     let ModuleSettings::Sequencer(pattern) = &mut diagram.graph.modules[sequencer] else {
         return Err("Missing sequencer");
     };
-    pattern.bass.fill(BassStep {
+    pattern.bass.fill(NoteStep {
         note: 36,
         enabled: false,
     });

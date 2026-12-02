@@ -6,7 +6,7 @@ use crate::{
         OSCILLATOR_CYCLE_OUTPUT, OSCILLATOR_PITCH_OFFSET_INPUT, OSCILLATOR_SYNC_INPUT,
     },
     oscillator::Waveform,
-    sequencer::{BassStep, Pattern},
+    sequencer::{NoteStep, Pattern},
 };
 use eframe::egui::pos2;
 
@@ -263,7 +263,7 @@ fn jam_pattern() -> Pattern {
             (39, true),
             (36, false),
         ]
-        .map(|(note, enabled)| BassStep { note, enabled }),
+        .map(|(note, enabled)| NoteStep { note, enabled }),
         kick: [
             true, false, false, false, true, false, false, false, true, false, false, false, true,
             false, false, false,

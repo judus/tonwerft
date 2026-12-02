@@ -17,6 +17,7 @@ use crate::{
         },
     },
     presentation::Workbench,
+    sequencer::arrangement::Plan as TransportPlan,
 };
 
 /// Composition root for the editor session, application control and native audio.
@@ -77,14 +78,16 @@ impl eframe::App for MadSynthApp {
         {
             self.stop_with_error(error);
         }
-        let playhead = self.audio.playhead();
+        let playheads = self.audio.playheads();
         let master_peaks = self.audio.take_master_peaks();
         ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(if playhead.is_some() {
-                30
-            } else {
-                100
-            }));
+            .request_repaint_after(std::time::Duration::from_millis(
+                if playheads.instrument.is_some() || playheads.rack.is_some() {
+                    30
+                } else {
+                    100
+                },
+            ));
         let status = self
             .error
             .as_deref()
@@ -92,7 +95,7 @@ impl eframe::App for MadSynthApp {
         let frame = self.workbench.show(
             ui,
             &status,
-            playhead,
+            playheads,
             master_peaks,
             #[cfg(target_os = "linux")]
             &self.midi.status,
@@ -130,6 +133,7 @@ struct RackControls {
     rate: SampleRate,
     devices: BTreeMap<usize, DeviceControl>,
     inserts: Vec<Insert>,
+    transport: TransportPlan,
     master_level: f64,
     keyboard: Option<usize>,
     #[cfg(target_os = "linux")]
@@ -143,6 +147,7 @@ impl RackControls {
             rate,
             devices: BTreeMap::new(),
             inserts: Vec::new(),
+            transport: TransportPlan::default(),
             master_level: 1.0,
             keyboard: None,
             #[cfg(target_os = "linux")]
@@ -151,6 +156,7 @@ impl RackControls {
     }
 
     fn submit(&mut self, mut frame: InputFrame) -> Result<(), &'static str> {
+        let transport = frame.transport?;
         self.output.reclaim();
         frame.devices.sort_unstable_by_key(|device| device.id);
         if !self
@@ -199,6 +205,10 @@ impl RackControls {
             }
         }
         self.submit_effects(frame.inserts)?;
+        if transport != self.transport {
+            self.output.send(RackMessage::Transport(transport))?;
+            self.transport = transport;
+        }
         if self.master_level.to_bits() != frame.master_level.to_bits() {
             self.output
                 .send(RackMessage::MasterLevel(frame.master_level))?;

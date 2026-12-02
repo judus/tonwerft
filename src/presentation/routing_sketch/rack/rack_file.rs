@@ -11,6 +11,7 @@ use crate::{
         effects::Target,
         mix::{ChannelMix, validate_level},
     },
+    sequencer::arrangement::Arrangement,
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -27,7 +28,8 @@ use super::{
 };
 
 const FORMAT: &str = "madsynth.rack";
-const VERSION: u32 = 5;
+const VERSION: u32 = 6;
+const FIRST_EFFECT_VERSION: u32 = 5;
 const RACK_WITHOUT_PATCHES: u32 = 2;
 const RACK_WITH_FILE_PATCHES: u32 = 3;
 
@@ -40,6 +42,8 @@ struct RackFile {
     devices: Vec<DeviceRecord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     effects: Vec<EffectRecord>,
+    #[serde(default, skip_serializing_if = "Arrangement::is_default")]
+    arrangement: Arrangement,
     master_level: f64,
     #[serde(default, skip_serializing_if = "Routing::is_empty")]
     midi: Routing,
@@ -150,6 +154,10 @@ impl RackFile {
             .map_err(anyhow::Error::msg)
             .context("Invalid master level")?;
         let midi = session.midi.remap(|id| slots.get(&id).copied())?;
+        let arrangement = session
+            .arrangement
+            .remap(|id| slots.get(&id).copied())
+            .map_err(anyhow::Error::msg)?;
         let effects = session
             .effects
             .iter()
@@ -176,6 +184,7 @@ impl RackFile {
             instruments,
             devices,
             effects,
+            arrangement,
             master_level: session.master_level,
             midi,
         })
@@ -188,31 +197,11 @@ impl RackFile {
             .map_err(anyhow::Error::msg)
             .context("Invalid master level")?;
         self.validate_effects()?;
-        let mut referenced = HashSet::new();
-        for (index, device) in self.devices.iter().enumerate() {
-            ensure!(
-                device.instrument < self.instruments.len(),
-                "Rack slot {} references a missing instrument",
-                index + 1
-            );
-            device
-                .mix
-                .validate()
-                .map_err(anyhow::Error::msg)
-                .with_context(|| format!("Rack slot {} has an invalid channel mix", index + 1))?;
-            for target in device.routes.unwrap_or_default().into_iter().flatten() {
-                ensure!(
-                    target < self.devices.len() && target != index,
-                    "Rack slot {} has an invalid sequencer destination",
-                    index + 1
-                );
-            }
-            referenced.insert(device.instrument);
-        }
-        ensure!(
-            referenced.len() == self.instruments.len(),
-            "Rack contains an unused instrument definition"
-        );
+        let arrangement = self
+            .arrangement
+            .remap(|slot| (slot < self.devices.len()).then_some(slot))
+            .map_err(anyhow::Error::msg)?;
+        self.validate_devices()?;
         let mut paths = HashSet::new();
         let mut instruments = Vec::with_capacity(self.instruments.len());
         for record in self.instruments {
@@ -260,6 +249,9 @@ impl RackFile {
         let ids: Vec<_> = session.devices.iter().map(|device| device.id).collect();
         session.midi = self.midi.remap(|index| ids.get(index).copied())?;
         session.master_level = self.master_level;
+        session.arrangement = arrangement
+            .remap(|index| ids.get(index).copied())
+            .map_err(anyhow::Error::msg)?;
         for ((slot, saved), (diagram, patch)) in
             session.devices.iter_mut().zip(self.devices).zip(settings)
         {
@@ -278,6 +270,35 @@ impl RackFile {
             });
             session.place_effect(effect.settings, target, effect.powered);
         }
+        Ok(())
+    }
+
+    fn validate_devices(&self) -> Result<()> {
+        let mut referenced = HashSet::new();
+        for (index, device) in self.devices.iter().enumerate() {
+            ensure!(
+                device.instrument < self.instruments.len(),
+                "Rack slot {} references a missing instrument",
+                index + 1
+            );
+            device
+                .mix
+                .validate()
+                .map_err(anyhow::Error::msg)
+                .with_context(|| format!("Rack slot {} has an invalid channel mix", index + 1))?;
+            for target in device.routes.unwrap_or_default().into_iter().flatten() {
+                ensure!(
+                    target < self.devices.len() && target != index,
+                    "Rack slot {} has an invalid sequencer destination",
+                    index + 1
+                );
+            }
+            referenced.insert(device.instrument);
+        }
+        ensure!(
+            referenced.len() == self.instruments.len(),
+            "Rack contains an unused instrument definition"
+        );
         Ok(())
     }
 
@@ -306,8 +327,12 @@ impl RackFile {
             self.version
         );
         ensure!(
-            self.version == VERSION || self.effects.is_empty(),
-            "Rack effects require rack version {VERSION}"
+            self.version >= FIRST_EFFECT_VERSION || self.effects.is_empty(),
+            "Rack effects require rack version {FIRST_EFFECT_VERSION} or later"
+        );
+        ensure!(
+            self.version == VERSION || self.arrangement.is_default(),
+            "Rack arrangements require rack version {VERSION}"
         );
         ensure!(
             self.devices.iter().all(|device| match self.version {

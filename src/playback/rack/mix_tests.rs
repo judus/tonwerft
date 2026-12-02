@@ -223,3 +223,64 @@ fn rack_inserts_follow_explicit_targets_and_keep_their_delay_history() -> Result
     }
     Ok(())
 }
+
+#[test]
+fn stopping_rack_tracks_preserves_a_live_note_on_the_same_instrument() -> Result<(), &'static str> {
+    use super::NoteSource;
+    use crate::sequencer::arrangement::{Arrangement, Track, Voice};
+
+    let rate = SampleRate::new(48_000)?;
+    let mut rack = RackPlayback::new(rate);
+    rack.replace_slots(RackLayout::new(vec![1, 2], rate, |_| false));
+    for id in [1, 2] {
+        rack.configure(id, &Command::Live(LiveControl::default()));
+    }
+    rack.set_channel_mix(
+        1,
+        ChannelMix {
+            balance: -1.0,
+            ..ChannelMix::default()
+        },
+    );
+    rack.set_channel_mix(
+        2,
+        ChannelMix {
+            balance: 1.0,
+            ..ChannelMix::default()
+        },
+    );
+    let mut drum = Track::new(0, Voice::Drum { note: 38 }, Some(1));
+    drum.banks[0][0].enabled = true;
+    let mut bass = Track::new(1, Voice::Melodic, Some(2));
+    bass.banks[0][0].enabled = true;
+    let song = Arrangement {
+        tracks: vec![drum, bass],
+        ..Arrangement::default()
+    };
+    rack.set_transport(&song.plan(true)?);
+    rack.set_keyboard(Some(2));
+    let note = Note::new(36)?;
+    rack.input_note(NoteSource::Keys, Edge::press(note));
+    assert!((0..3_000).any(|_| {
+        let [left, right] = rack.next_frame();
+        left.abs() > 0.01 && right.abs() > 0.01
+    }));
+    rack.set_transport(&song.plan(false)?);
+    assert!(rack.transport_playhead().is_none());
+    for _ in 0..24_000 {
+        rack.next_frame();
+    }
+    let mut still_live = false;
+    for _ in 0..1_200 {
+        let [left, right] = rack.next_frame();
+        assert!(left.abs() < 1.0e-7);
+        still_live |= right.abs() > 0.01;
+    }
+    assert!(still_live);
+    rack.input_note(NoteSource::Keys, Edge::Off(note));
+    for _ in 0..24_000 {
+        rack.next_frame();
+    }
+    assert!(rack.next_frame().iter().all(|sample| sample.abs() < 1.0e-7));
+    Ok(())
+}
