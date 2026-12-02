@@ -152,6 +152,26 @@ pub(crate) trait ControlSink {
     fn publish(&mut self, control: &Command) -> Result<(), &'static str>;
 }
 
+/// An off-thread sink for retrieving the latest fully validated command.
+#[cfg(feature = "desktop")]
+#[derive(Default)]
+pub(crate) struct PendingControl(Option<Command>);
+
+#[cfg(feature = "desktop")]
+impl ControlSink for PendingControl {
+    fn publish(&mut self, command: &Command) -> Result<(), &'static str> {
+        self.0 = Some(*command);
+        Ok(())
+    }
+}
+
+#[cfg(feature = "desktop")]
+impl PendingControl {
+    pub(crate) fn take(&mut self) -> Option<Command> {
+        self.0.take()
+    }
+}
+
 /// Owns the desired voice state and validates incoming application commands.
 pub(crate) struct Controller<S: ControlSink> {
     sink: S,

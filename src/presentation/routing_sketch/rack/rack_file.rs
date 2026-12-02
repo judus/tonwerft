@@ -28,7 +28,8 @@ use super::{
 };
 
 const FORMAT: &str = "madsynth.rack";
-const VERSION: u32 = 6;
+const VERSION: u32 = 7;
+const FIRST_ARRANGEMENT_VERSION: u32 = 6;
 const FIRST_EFFECT_VERSION: u32 = 5;
 const RACK_WITHOUT_PATCHES: u32 = 2;
 const RACK_WITH_FILE_PATCHES: u32 = 3;
@@ -47,6 +48,8 @@ struct RackFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     keyboard: Option<usize>,
     master_level: f64,
+    #[serde(default = "unity")]
+    return_level: f64,
     #[serde(default, skip_serializing_if = "Routing::is_empty")]
     midi: Routing,
 }
@@ -96,6 +99,7 @@ struct EffectRecord {
 #[serde(rename_all = "snake_case")]
 enum EffectTarget {
     Channel(usize),
+    Return,
     Master,
 }
 
@@ -114,6 +118,7 @@ impl EffectRecord {
                     .context("Effect insert points to a missing rack channel")?,
             )),
             Some(Target::Master) => Some(EffectTarget::Master),
+            Some(Target::Return) => Some(EffectTarget::Return),
             None => None,
         };
         Ok(Self {
@@ -210,6 +215,7 @@ impl RackFile {
             arrangement,
             keyboard,
             master_level: session.master_level,
+            return_level: session.return_level,
             midi,
         })
     }
@@ -277,6 +283,7 @@ impl RackFile {
         let ids: Vec<_> = session.devices.iter().map(|device| device.id).collect();
         session.midi = self.midi.remap(|index| ids.get(index).copied())?;
         session.master_level = self.master_level;
+        session.return_level = self.return_level;
         if let Some(slot) = self.keyboard {
             session.selected = Some(ids[slot]);
         }
@@ -298,6 +305,7 @@ impl RackFile {
             let target = effect.target.map(|target| match target {
                 EffectTarget::Channel(index) => Target::Channel(ids[index]),
                 EffectTarget::Master => Target::Master,
+                EffectTarget::Return => Target::Return,
             });
             session.place_effect(effect.settings, target, effect.powered);
         }
@@ -334,6 +342,25 @@ impl RackFile {
     }
 
     fn validate_effects(&self) -> Result<()> {
+        validate_level(self.return_level)
+            .map_err(anyhow::Error::msg)
+            .context("Invalid shared return level")?;
+        let aux_count = self
+            .effects
+            .iter()
+            .filter(|effect| matches!(effect.target, Some(EffectTarget::Return)))
+            .count();
+        ensure!(
+            aux_count <= 1,
+            "The shared stereo return can host one effect"
+        );
+        ensure!(
+            self.version == VERSION
+                || (aux_count == 0
+                    && self.return_level.to_bits() == unity().to_bits()
+                    && self.devices.iter().all(|device| device.mix.send == 0.0)),
+            "Shared sends and return require rack version {VERSION}"
+        );
         for (index, effect) in self.effects.iter().enumerate() {
             effect
                 .settings
@@ -362,8 +389,8 @@ impl RackFile {
             "Rack effects require rack version {FIRST_EFFECT_VERSION} or later"
         );
         ensure!(
-            self.version == VERSION || self.arrangement.is_default(),
-            "Rack arrangements require rack version {VERSION}"
+            self.version >= FIRST_ARRANGEMENT_VERSION || self.arrangement.is_default(),
+            "Rack arrangements require rack version {FIRST_ARRANGEMENT_VERSION} or later"
         );
         ensure!(
             self.devices.iter().all(|device| match self.version {
@@ -530,6 +557,10 @@ impl InstrumentRecord {
     }
 }
 
+const fn unity() -> f64 {
+    1.0
+}
+
 pub(super) fn save(session: &Session, path: &Path) -> Result<()> {
     write(session, path, Storage::Linked)
 }
@@ -550,7 +581,9 @@ fn write(session: &Session, path: &Path, storage: Storage) -> Result<()> {
             "The rack file would replace a linked instrument or patch"
         );
     }
-    document::write(path, &RackFile::capture(session, &directory, storage)?)
+    let file = RackFile::capture(session, &directory, storage)?;
+    file.validate_effects()?;
+    document::write(path, &file)
 }
 
 pub(super) fn open(session: &mut Session, path: &Path) -> Result<()> {
@@ -665,6 +698,7 @@ mod tests {
             balance: -0.4,
             muted: true,
             solo: true,
+            ..super::ChannelMix::default()
         };
         current.devices[1].mix = mix;
         current.master_level = 0.8;

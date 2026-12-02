@@ -35,6 +35,9 @@ pub(super) fn show(
     let columns = if half >= MIN_WIDTH { 2 } else { 1 };
     let width = if columns == 2 { half } else { available };
     let mut removed = None;
+    let mut return_owner = effects
+        .iter()
+        .find_map(|effect| (effect.target == Some(Target::Return)).then_some(effect.id));
     for row in effects.chunks_mut(columns) {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = rack_panel::GAP;
@@ -44,6 +47,7 @@ pub(super) fn show(
                         ui.set_width(width);
                         let is_collapsed = collapsed.contains(&effect.id);
                         let powered = effect.powered;
+                        let offer_return = return_owner.is_none_or(|id| id == effect.id);
                         let name = effect_panel::title(effect.settings.kind);
                         let (header, ()) = RackFrame::new(finish, None).show(
                             ui,
@@ -52,7 +56,12 @@ pub(super) fn show(
                             |ui| header_controls(ui, powered, is_collapsed),
                             |ui| {
                                 if !is_collapsed {
-                                    contents(ui, effect, targets, finish);
+                                    contents(ui, effect, targets, finish, offer_return);
+                                    if effect.target == Some(Target::Return) {
+                                        return_owner = Some(effect.id);
+                                    } else if return_owner == Some(effect.id) {
+                                        return_owner = None;
+                                    }
                                 }
                             },
                         );
@@ -141,6 +150,7 @@ fn contents(
     effect: &mut RackEffect,
     targets: &[(usize, String)],
     finish: Finish,
+    offer_return: bool,
 ) {
     let device = finish.device();
     egui::Frame::new()
@@ -159,6 +169,7 @@ fn contents(
             routing.label("Insert on");
             let active = match effect.target {
                 Some(Target::Master) => "Master",
+                Some(Target::Return) => "Shared Return",
                 Some(Target::Channel(id)) => targets
                     .iter()
                     .find_map(|(target, name)| (*target == id).then_some(name.as_str()))
@@ -172,6 +183,13 @@ fn contents(
                     for (id, name) in targets {
                         ui.selectable_value(&mut effect.target, Some(Target::Channel(*id)), name);
                     }
+                    ui.add_enabled_ui(offer_return, |ui| {
+                        ui.selectable_value(
+                            &mut effect.target,
+                            Some(Target::Return),
+                            "Shared Return",
+                        );
+                    });
                     ui.selectable_value(&mut effect.target, Some(Target::Master), "Master");
                 });
             let (knobs, painter) = ui.allocate_painter(egui::vec2(width, 106.0), Sense::hover());
@@ -182,6 +200,11 @@ fn contents(
                 slots,
                 device,
             };
-            effect_panel::show(ui, &surface, &mut effect.settings);
+            let wet_label = if effect.target == Some(Target::Return) {
+                "WET LEVEL"
+            } else {
+                "MIX"
+            };
+            effect_panel::show(ui, &surface, &mut effect.settings, wet_label);
         });
 }

@@ -77,7 +77,7 @@ pub(super) fn show(
         }
         ModuleSettings::NoteToPitch(tuning) => utility_panels::note_to_pitch(ui, surface, tuning),
         ModuleSettings::MonoMixer(gains) => utility_panels::mono_mixer(ui, surface, gains),
-        ModuleSettings::StereoEffect(settings) => effect_panel::show(ui, surface, settings),
+        ModuleSettings::StereoEffect(settings) => effect_panel::show(ui, surface, settings, "MIX"),
         _ => {}
     });
 }

@@ -12,6 +12,7 @@ mod rack_file;
 mod reorder;
 mod session;
 mod transport;
+mod wav_dialog;
 
 use std::collections::{HashMap, HashSet};
 
@@ -37,7 +38,7 @@ use crate::{
         rack::{
             DRAFT_DEVICE, DeviceFrame, InputFrame, NoteSource, Playheads,
             effects::{Id as EffectId, Insert, Target},
-            mix::ChannelMix,
+            mix::{ChannelMix, Meters},
         },
     },
     presentation::{components::button, keyboard::ComputerKeys, midi_learn, theme::Finish},
@@ -63,6 +64,7 @@ pub(in crate::presentation) struct Rack {
     patch_rename: Option<patch_strip::Rename>,
     mixer: mixer::Panel,
     transport: transport::Panel,
+    wav: wav_dialog::Export,
     #[cfg(target_os = "linux")]
     midi_learn: midi::Learn,
 }
@@ -87,6 +89,7 @@ impl Default for Rack {
             patch_rename: None,
             mixer: mixer::Panel::default(),
             transport: transport::Panel::default(),
+            wav: wav_dialog::Export::default(),
             #[cfg(target_os = "linux")]
             midi_learn: midi::Learn::default(),
         }
@@ -126,6 +129,13 @@ impl Rack {
             if ui.button("Export Portable Rack…").clicked() {
                 ui.close();
                 self.save_rack(true);
+            }
+            if ui
+                .add_enabled(!self.wav.busy(), egui::Button::new("Export Stereo WAV…"))
+                .clicked()
+            {
+                ui.close();
+                self.wav.open();
             }
         }
     }
@@ -388,7 +398,7 @@ impl Rack {
         ui: &mut egui::Ui,
         finish: Finish,
         playheads: Playheads,
-        master_peaks: [f64; 2],
+        meters: &Meters,
     ) -> InputFrame {
         let candidate = self.audition_id();
         if self.audition != candidate {
@@ -413,13 +423,8 @@ impl Rack {
                 if self.editing() {
                     self.show_editor(ui, finish, playheads.instrument);
                 } else {
-                    self.mixer.dock(
-                        ui,
-                        &mut self.session,
-                        &mut self.performance,
-                        finish,
-                        master_peaks,
-                    );
+                    self.mixer
+                        .dock(ui, &mut self.session, &mut self.performance, finish, meters);
                     ui.shrink_clip_rect(egui::Rect::from_x_y_ranges(
                         rack_edges,
                         ui.available_rect_before_wrap().y_range(),
@@ -427,6 +432,13 @@ impl Rack {
                     self.show_rack(ui, finish, playheads);
                 }
             });
+        if let Some(result) = self.wav.poll() {
+            self.report(result);
+        }
+        if let Some((path, range)) = self.wav.show(ui) {
+            let frame = self.audio_frame();
+            self.wav.launch(path, range, frame);
+        }
         self.discard_dialog(ui);
         self.show_patch_dialog(ui);
         #[cfg(target_os = "linux")]
@@ -538,6 +550,7 @@ impl Rack {
     fn audio_frame(&mut self) -> InputFrame {
         let mut frame = InputFrame {
             master_level: self.session.master_level,
+            return_level: self.session.return_level,
             transport: self.session.arrangement.plan(self.transport.playing),
             ..InputFrame::default()
         };

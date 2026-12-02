@@ -5,6 +5,7 @@ use std::{collections::HashMap, time::Duration};
 
 use super::super::rack_panel::{self, GAP, RackFrame};
 use super::{Device, Performance, Session};
+use crate::playback::rack::{effects::Target, mix::Meters};
 use crate::presentation::{
     components::{PanelBody, PanelSlots, control_button, readout},
     theme::{self, DeviceTheme, Finish},
@@ -34,7 +35,7 @@ impl Panel {
         session: &mut Session,
         performance: &mut HashMap<usize, Performance>,
         finish: Finish,
-        peaks: [f64; 2],
+        meters: &Meters,
     ) {
         if !self.visible {
             return;
@@ -51,8 +52,17 @@ impl Panel {
 
         let theme = finish.device();
         let master_width = PanelSlots::minimum_width(ui.painter(), "Master", MIN_STRIP_WIDTH, 0.0);
-        let channel_width =
-            (ui.available_width() - RackFrame::RAILS_WIDTH - 3.0 * GAP - master_width).max(0.0);
+        let show_return = session
+            .effects
+            .iter()
+            .any(|fx| fx.target == Some(Target::Return));
+        let return_width = if show_return { master_width + GAP } else { 0.0 };
+        let channel_width = (ui.available_width()
+            - RackFrame::RAILS_WIDTH
+            - 3.0 * GAP
+            - master_width
+            - return_width)
+            .max(0.0);
         let channels: Vec<_> = session
             .devices
             .iter_mut()
@@ -73,18 +83,11 @@ impl Panel {
             .collect();
         ui.ctx().request_repaint_after(Duration::from_millis(33));
         let now = ui.input(|input| input.time);
-        if peaks.into_iter().any(|peak| peak > 1.0) {
+        if meters.master.into_iter().any(|peak| peak > 1.0) {
             self.clip_until = now + 1.0;
         }
         let scroll = egui::style::ScrollStyle::solid();
-        let channel_content = channels
-            .iter()
-            .fold(-GAP, |total, (_, _, width)| total + width + GAP);
-        let scrollbar = if channel_content > channel_width {
-            scroll.allocated_width()
-        } else {
-            0.0
-        };
+        let scrollbar = scrollbar_height(&channels, channel_width, &scroll);
         let overhead = RackFrame::DOCK_OVERHEAD + 2.0 * GAP + scrollbar;
         let height = (ui.available_height() - overhead).clamp(0.0, PanelSlots::HEIGHT);
         dock.exact_size(height + overhead).show(ui, |ui| {
@@ -105,9 +108,18 @@ impl Panel {
                         );
                         let bank = Rect::from_min_max(
                             row.min,
-                            egui::pos2(master_bounds.left() - GAP, row.bottom()),
+                            egui::pos2(master_bounds.left() - GAP - return_width, row.bottom()),
                         );
-                        channel_bank(ui, bank, height, channels, theme);
+                        channel_bank(ui, bank, height, channels, theme, meters);
+                        if show_return {
+                            return_strip(
+                                ui,
+                                master_bounds.translate(egui::vec2(-return_width, 0.0)),
+                                &mut session.return_level,
+                                theme,
+                                meters.aux,
+                            );
+                        }
                         let slots = PanelSlots::new(master_bounds);
                         let mut master = strip(ui, slots, "Master", theme, "master");
                         master_controls(
@@ -115,7 +127,7 @@ impl Panel {
                             slots,
                             &mut session.master_level,
                             theme,
-                            peaks,
+                            meters.master,
                             now < self.clip_until,
                         );
                     });
@@ -124,12 +136,40 @@ impl Panel {
     }
 }
 
+fn scrollbar_height(
+    channels: &[(&mut Device, &str, f32)],
+    channel_width: f32,
+    scroll: &egui::style::ScrollStyle,
+) -> f32 {
+    let content = channels
+        .iter()
+        .fold(-GAP, |total, (_, _, width)| total + width + GAP);
+    if content > channel_width {
+        scroll.allocated_width()
+    } else {
+        0.0
+    }
+}
+
+fn return_strip(
+    ui: &mut egui::Ui,
+    bounds: Rect,
+    level: &mut f64,
+    theme: &DeviceTheme,
+    peaks: [f64; 2],
+) {
+    let slots = PanelSlots::new(bounds);
+    let mut aux = strip(ui, slots, "Return", theme, "aux-return");
+    metered_fader(&mut aux, slots, level, theme, peaks, "Return level");
+}
+
 fn channel_bank(
     ui: &mut egui::Ui,
     bank: Rect,
     height: f32,
     channels: Vec<(&mut Device, &str, f32)>,
     theme: &DeviceTheme,
+    meters: &Meters,
 ) {
     if bank.width() <= 0.0 || channels.is_empty() {
         return;
@@ -149,7 +189,12 @@ fn channel_bank(
                         ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
                     let slots = PanelSlots::new(bounds);
                     let mut controls = strip(ui, slots, name, theme, channel.id);
-                    channel_controls(&mut controls, slots, channel, theme);
+                    let peaks = meters
+                        .channels
+                        .get(&channel.id)
+                        .copied()
+                        .unwrap_or_default();
+                    channel_controls(&mut controls, slots, channel, theme, peaks);
                 }
             });
         });
@@ -179,6 +224,7 @@ fn channel_controls(
     slots: PanelSlots,
     channel: &mut Device,
     theme: &DeviceTheme,
+    peaks: [f64; 2],
 ) {
     let mix = &mut channel.mix;
     balance(
@@ -186,14 +232,12 @@ fn channel_controls(
         slots.control_content(slots.top_controls()),
         &mut mix.balance,
     );
-    fader(
-        ui,
-        slots.control_content(slots.body()),
-        0.0,
-        &mut mix.level,
-        "Channel level",
-        theme,
-    );
+    let (send, body) = send_and_fader(slots);
+    if send.is_positive() {
+        send_control(ui, send, &mut mix.send);
+    }
+    let rail = fader(ui, body, -13.0, &mut mix.level, "Channel level", theme);
+    stereo_meter(ui, rail, theme, peaks);
 
     let buttons = slots.bottom_controls();
     if ui
@@ -221,6 +265,39 @@ fn channel_controls(
     {
         mix.solo = !mix.solo;
     }
+}
+
+fn send_and_fader(slots: PanelSlots) -> (Rect, Rect) {
+    let mut body = slots.control_content(slots.body());
+    let height = (body.height() * 0.22).min(26.0);
+    let height = if height >= 10.0 { height } else { 0.0 };
+    let send = Rect::from_min_size(body.min, egui::vec2(body.width(), height));
+    body.set_top(send.bottom());
+    (send, body)
+}
+
+fn send_control(ui: &mut egui::Ui, row: Rect, level: &mut f64) {
+    let row = row.shrink2(egui::vec2(PanelSlots::INSET, 1.0));
+    let rail = Rect::from_min_max(row.min + egui::vec2(32.0, 0.0), row.max);
+    ui.painter().text(
+        row.left_center(),
+        Align2::LEFT_CENTER,
+        "SEND",
+        FontId::monospace(9.0),
+        theme::TEXT,
+    );
+    ui.scope(|ui| {
+        ui.spacing_mut().slider_width = rail.width();
+        ui.spacing_mut().interact_size.y = rail.height().min(20.0);
+        ui.put(
+            rail,
+            egui::Slider::new(level, 0.0..=1.0)
+                .show_value(false)
+                .step_by(0.01),
+        )
+        .accessible_name("Shared return send")
+        .on_hover_text(format!("Post-fader send · {}", level_label(*level)));
+    });
 }
 
 fn balance(ui: &mut egui::Ui, slot: Rect, balance: &mut f64) {
@@ -265,8 +342,19 @@ fn master_controls(
         let label = egui::Label::new(RichText::new("CLIP").color(ui.visuals().error_fg_color));
         ui.put(slots.control_content(slots.top_controls()), label);
     }
-    let body = slots.control_content(slots.body());
-    let rail = fader(ui, body, -13.0, level, "Master level", theme);
+    metered_fader(ui, slots, level, theme, peaks, "Master level");
+}
+
+fn metered_fader(
+    ui: &mut egui::Ui,
+    slots: PanelSlots,
+    level: &mut f64,
+    theme: &DeviceTheme,
+    peaks: [f64; 2],
+    name: &str,
+) {
+    let (_, body) = send_and_fader(slots);
+    let rail = fader(ui, body, -13.0, level, name, theme);
     stereo_meter(ui, rail, theme, peaks);
 }
 

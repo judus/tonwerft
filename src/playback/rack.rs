@@ -13,7 +13,7 @@ pub(crate) mod effects;
 pub(crate) mod mix;
 mod transport;
 use effects::{EffectLayout, Insert, Target};
-use mix::{ChannelMix, Gain};
+use mix::{ChannelMix, Gain, MeterTap, observe};
 pub(crate) use transport::Playhead;
 use transport::Transport;
 
@@ -51,6 +51,7 @@ pub(crate) struct InputFrame {
     pub(crate) inserts: Vec<Insert>,
     pub(crate) transport: Result<TransportPlan, &'static str>,
     pub(crate) master_level: f64,
+    pub(crate) return_level: f64,
     pub(crate) keyboard: Option<usize>,
     #[cfg(target_os = "linux")]
     pub(crate) midi_target: Option<usize>,
@@ -64,6 +65,7 @@ impl Default for InputFrame {
             inserts: Vec::new(),
             transport: Ok(TransportPlan::default()),
             master_level: 1.0,
+            return_level: 1.0,
             keyboard: None,
             #[cfg(target_os = "linux")]
             midi_target: None,
@@ -77,6 +79,9 @@ pub(crate) struct Slot {
     playback: Box<Playback>,
     mix: ChannelMix,
     gain: Gain,
+    send: Gain,
+    meter: MeterTap,
+    peaks: [f64; 2],
     routes: [Option<usize>; 2],
     sent: [Option<(usize, Note)>; 2],
 }
@@ -88,6 +93,9 @@ impl Slot {
             playback: Box::new(Playback::new(rate)),
             mix: ChannelMix::default(),
             gain: Gain::default(),
+            send: Gain::at(0.0),
+            meter: MeterTap::default(),
+            peaks: [0.0; 2],
             routes: [None; 2],
             sent: [None; 2],
         }
@@ -115,6 +123,10 @@ impl RackLayout {
         );
         Self { ids, slots }
     }
+
+    pub(crate) fn meters(&self) -> impl Iterator<Item = (usize, MeterTap)> + '_ {
+        self.slots.iter().map(|slot| (slot.id, slot.meter.clone()))
+    }
 }
 
 /// Audio-thread storage grows only by exchanging buffers prepared by the application.
@@ -124,6 +136,8 @@ pub(crate) struct RackPlayback {
     transport: Transport,
     keyboard: Option<usize>,
     master: Gain,
+    aux: Gain,
+    aux_peaks: [f64; 2],
     gain_ramp_frames: u32,
     rejected_note: bool,
     held: [[Option<Note>; 128]; 2],
@@ -139,6 +153,8 @@ impl RackPlayback {
             transport: Transport::new(rate),
             keyboard: None,
             master: Gain::default(),
+            aux: Gain::default(),
+            aux_peaks: [0.0; 2],
             gain_ramp_frames: rate.hz().div_ceil(200),
             rejected_note: false,
             held: [[None; 128]; 2],
@@ -219,7 +235,9 @@ impl RackPlayback {
 
     pub(crate) fn set_channel_mix(&mut self, id: usize, mix: ChannelMix) {
         if let Some(index) = self.slot(id) {
-            self.slots[index].mix = mix;
+            let slot = &mut self.slots[index];
+            slot.mix = mix;
+            slot.send.retarget([mix.send; 2], self.gain_ramp_frames);
             self.update_mix();
         }
     }
@@ -231,6 +249,17 @@ impl RackPlayback {
             slot.gain
                 .retarget(slot.mix.gains(included), self.gain_ramp_frames);
         }
+    }
+
+    pub(crate) fn set_return_level(&mut self, level: f64) {
+        self.aux.retarget([level; 2], self.gain_ramp_frames);
+    }
+
+    pub(crate) fn publish_channel_peaks(&mut self) -> [f64; 2] {
+        for slot in &mut self.slots {
+            slot.meter.publish(std::mem::take(&mut slot.peaks));
+        }
+        std::mem::take(&mut self.aux_peaks)
     }
 
     pub(crate) fn set_master_level(&mut self, level: f64) {
@@ -406,14 +435,19 @@ impl RackPlayback {
             }
         }
         let mut sum = [0.0; 2];
+        let mut bus = [0.0; 2];
         for slot in &mut self.slots {
             let frame = self
                 .effects
                 .process(Target::Channel(slot.id), slot.playback.render_frame());
-            let [left, right] = slot.gain.apply(frame);
-            sum[0] += left;
-            sum[1] += right;
+            let post_fader = slot.gain.apply(frame);
+            observe(&mut slot.peaks, post_fader);
+            add(&mut sum, post_fader);
+            add(&mut bus, slot.send.apply(post_fader));
         }
+        let returned = self.aux.apply(self.effects.process(Target::Return, bus));
+        observe(&mut self.aux_peaks, returned);
+        add(&mut sum, returned);
         self.master.apply(self.effects.process(Target::Master, sum))
     }
 
@@ -425,5 +459,11 @@ impl RackPlayback {
         self.slots
             .iter()
             .find_map(|slot| slot.playback.playhead().map(|step| (slot.id, step)))
+    }
+}
+
+fn add(sum: &mut [f64; 2], frame: [f64; 2]) {
+    for (total, sample) in sum.iter_mut().zip(frame) {
+        *total += sample;
     }
 }

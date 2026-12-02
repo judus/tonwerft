@@ -110,6 +110,15 @@ impl Processor {
     }
 
     pub(crate) fn next_frame(&mut self, input: [f64; 2]) -> [f64; 2] {
+        self.process(input, input)
+    }
+
+    #[cfg(feature = "desktop")]
+    pub(crate) fn next_return(&mut self, input: [f64; 2]) -> [f64; 2] {
+        self.process(input, [0.0; 2])
+    }
+
+    fn process(&mut self, input: [f64; 2], dry: [f64; 2]) -> [f64; 2] {
         for (value, goal) in self.current.iter_mut().zip(self.target) {
             let difference = goal - *value;
             *value = if difference.abs() < 1.0e-10 {
@@ -123,7 +132,7 @@ impl Processor {
             Engine::Delay(delay) => delay.next_frame(input, [time; 2], feedback, damping),
             Engine::Reverb(room) => room.next_frame(input, time, feedback, damping),
         };
-        std::array::from_fn(|i| (wet[i] - input[i]).mul_add(mix, input[i]))
+        std::array::from_fn(|i| (wet[i] - dry[i]).mul_add(mix, dry[i]))
     }
 
     pub(crate) fn reset(&mut self) {

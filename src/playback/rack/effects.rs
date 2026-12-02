@@ -8,6 +8,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Target {
     Channel(usize),
+    Return,
     Master,
 }
 
@@ -89,6 +90,13 @@ impl EffectLayout {
         let start = self
             .slots
             .partition_point(|slot| slot.insert.target < target);
+        if target == Target::Return {
+            return self
+                .slots
+                .get_mut(start)
+                .filter(|slot| slot.insert.target == Target::Return)
+                .map_or([0.0; 2], |slot| slot.processor().next_return(frame));
+        }
         for slot in self.slots[start..]
             .iter_mut()
             .take_while(|slot| slot.insert.target == target)

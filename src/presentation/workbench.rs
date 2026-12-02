@@ -3,7 +3,7 @@ use eframe::egui::{self, RichText};
 use super::{routing_sketch::Rack, theme};
 #[cfg(target_os = "linux")]
 use crate::application::midi::{ControlChange, Selection, Status};
-use crate::playback::rack::{InputFrame, Playheads};
+use crate::playback::rack::{InputFrame, Playheads, mix::Meters};
 
 /// Native menu and instrument rack.
 #[derive(Default)]
@@ -20,7 +20,7 @@ impl Workbench {
         ui: &mut egui::Ui,
         status: &str,
         playheads: Playheads,
-        master_peaks: [f64; 2],
+        meters: &Meters,
         #[cfg(target_os = "linux")] midi: &Status,
     ) -> InputFrame {
         self.finish.device().apply(ui);
@@ -30,7 +30,7 @@ impl Workbench {
             midi,
         );
         self.status_bar(ui, status);
-        self.rack.show(ui, self.finish, playheads, master_peaks)
+        self.rack.show(ui, self.finish, playheads, meters)
     }
 
     #[cfg(target_os = "linux")]

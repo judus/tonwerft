@@ -15,7 +15,12 @@ pub(super) fn title(kind: Kind) -> &'static str {
     }
 }
 
-pub(super) fn show(ui: &mut egui::Ui, surface: &ControlSurface<'_>, settings: &mut Settings) {
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    surface: &ControlSurface<'_>,
+    settings: &mut Settings,
+    wet_label: &str,
+) {
     let [first, second, damping, mix] = settings.knobs;
     let percent = |value: f32| format!("{:.0}%", value * 100.0);
     let pairs = match settings.kind {
@@ -33,7 +38,7 @@ pub(super) fn show(ui: &mut egui::Ui, surface: &ControlSurface<'_>, settings: &m
     };
     let controls = pairs
         .into_iter()
-        .chain([("DAMPING", percent(damping)), ("MIX", percent(mix))]);
+        .chain([("DAMPING", percent(damping)), (wet_label, percent(mix))]);
     let defaults = Settings::new(settings.kind);
     for ((column, (label, readout)), (value, default)) in (0..4)
         .zip(controls)

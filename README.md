@@ -111,12 +111,20 @@ the instrument and its patches.
 Use **Rack → Add Effect** for a rack insert. Pick an instrument channel or
 **Master** in the card’s **Insert on** selector. Effects on the same destination
 run in rack effect order. Channel inserts run before the channel fader, and
-master inserts run before the master fader. Rack effects pair side by side
+master inserts run before the master fader. Pick **Shared Return** on one
+effect to feed it from the mixer’s post-fader **SEND** sliders. The return
+has its own stereo meter and fader, and contributes only the wet signal.
+Channel meters show each channel's post-fader stereo level. Rack effects pair side by side
 when there is room and stack in narrower windows. The power button bypasses
 the effect while passing the original audio.
 
-Rack format version 6 saves the arrangement and effect settings alongside
-the mixer and patch selections. Racks saved in versions 2–5 still open.
+**File → Export Stereo WAV…** renders the rack transport offline at 48 kHz,
+16-bit stereo PCM. Choose a bar range starting from bar 1 and the time to leave
+for release and effect tails. Export uses the saved patterns and the current
+mixer. The live keyboard is available for playing along in real time.
+
+Rack format version 7 saves the arrangement, effects, and sends alongside
+the mixer and patch selections. Racks saved in versions 2–6 still open.
 
 [Syncussion reference notes](docs/SYNCUSSION.md)
 

@@ -43,6 +43,7 @@ pub(crate) enum RackMessage {
     Configure(usize, Command),
     ChannelMix(usize, ChannelMix),
     MasterLevel(f64),
+    ReturnLevel(f64),
     Routes(usize, [Option<usize>; 2]),
     Keyboard(Option<usize>),
     #[cfg(target_os = "linux")]
@@ -207,6 +208,7 @@ impl ControlReader {
                 RackMessage::Configure(id, control) => rack.configure(id, &control),
                 RackMessage::ChannelMix(id, mix) => rack.set_channel_mix(id, mix),
                 RackMessage::MasterLevel(level) => rack.set_master_level(level),
+                RackMessage::ReturnLevel(level) => rack.set_return_level(level),
                 RackMessage::Routes(id, routes) => rack.set_routes(id, routes),
                 RackMessage::Keyboard(target) => rack.set_keyboard(target),
                 #[cfg(target_os = "linux")]
@@ -266,6 +268,7 @@ struct StreamState {
     rack_position: AtomicU64,
     next_block: AtomicU64,
     master_peaks: [AtomicU64; 2],
+    return_peaks: [AtomicU64; 2],
     #[cfg(target_os = "linux")]
     midi_fault: AtomicU8,
 }
@@ -280,6 +283,7 @@ impl Default for StreamState {
             rack_position: AtomicU64::new(0),
             next_block: AtomicU64::new(0),
             master_peaks: std::array::from_fn(|_| AtomicU64::new(0)),
+            return_peaks: std::array::from_fn(|_| AtomicU64::new(0)),
             #[cfg(target_os = "linux")]
             midi_fault: AtomicU8::new(0),
         }
@@ -391,6 +395,13 @@ impl AudioOutput {
             .map(|peak| f64::from_bits(peak.swap(0, Ordering::Relaxed)))
     }
 
+    pub(crate) fn take_return_peaks(&self) -> [f64; 2] {
+        self.state
+            .return_peaks
+            .each_ref()
+            .map(|peak| f64::from_bits(peak.swap(0, Ordering::Relaxed)))
+    }
+
     pub(crate) fn poll_error(&mut self) -> Option<String> {
         let fault = self.state.fault.load(Ordering::Acquire);
         if fault == 0 {
@@ -470,6 +481,9 @@ fn build<T: SizedSample + FromSample<f64>>(
                 for (published, peak) in state.master_peaks.iter().zip(peaks) {
                     published.fetch_max(peak.to_bits(), Ordering::Relaxed);
                 }
+            }
+            for (published, peak) in state.return_peaks.iter().zip(rack.publish_channel_peaks()) {
+                published.fetch_max(peak.to_bits(), Ordering::Relaxed);
             }
             let step = rack.playhead().map_or(STOPPED, |(id, step)| {
                 state.sequencer.store(id, Ordering::Relaxed);

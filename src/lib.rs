@@ -24,6 +24,8 @@ mod pitch_sweep;
 mod playback;
 #[cfg(feature = "desktop")]
 mod presentation;
+#[cfg(feature = "desktop")]
+mod rack_export;
 mod sequencer;
 mod voice_graph;
 

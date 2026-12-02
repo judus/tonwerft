@@ -5,16 +5,13 @@ use std::{
 };
 
 use crate::{
-    application::{ControlSink, Controller},
+    application::{Controller, PendingControl},
     audio::{AudioControls, AudioOutput, RackMessage},
     generator::SampleRate,
-    playback::{
-        Command,
-        rack::{
-            InputFrame, RackLayout,
-            effects::{EffectLayout, Insert},
-            mix::ChannelMix,
-        },
+    playback::rack::{
+        InputFrame, RackLayout,
+        effects::{EffectLayout, Insert},
+        mix::{ChannelMix, MeterTap, Meters},
     },
     presentation::Workbench,
     sequencer::arrangement::Plan as TransportPlan,
@@ -79,7 +76,11 @@ impl eframe::App for MadSynthApp {
             self.stop_with_error(error);
         }
         let playheads = self.audio.playheads();
-        let master_peaks = self.audio.take_master_peaks();
+        let meters = Meters {
+            channels: self.rack.channel_peaks(),
+            master: self.audio.take_master_peaks(),
+            aux: self.audio.take_return_peaks(),
+        };
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(
                 if playheads.instrument.is_some() || playheads.rack.is_some() {
@@ -96,7 +97,7 @@ impl eframe::App for MadSynthApp {
             ui,
             &status,
             playheads,
-            master_peaks,
+            &meters,
             #[cfg(target_os = "linux")]
             &self.midi.status,
         );
@@ -112,18 +113,9 @@ impl eframe::App for MadSynthApp {
     }
 }
 
-#[derive(Default)]
-struct PendingControl(Option<Command>);
-
-impl ControlSink for PendingControl {
-    fn publish(&mut self, command: &Command) -> Result<(), &'static str> {
-        self.0 = Some(*command);
-        Ok(())
-    }
-}
-
 struct DeviceControl {
     controller: Controller<PendingControl>,
+    meter: MeterTap,
     mix: ChannelMix,
     routes: [Option<usize>; 2],
 }
@@ -135,6 +127,7 @@ struct RackControls {
     inserts: Vec<Insert>,
     transport: TransportPlan,
     master_level: f64,
+    return_level: f64,
     keyboard: Option<usize>,
     #[cfg(target_os = "linux")]
     midi_target: Option<usize>,
@@ -149,16 +142,25 @@ impl RackControls {
             inserts: Vec::new(),
             transport: TransportPlan::default(),
             master_level: 1.0,
+            return_level: 1.0,
             keyboard: None,
             #[cfg(target_os = "linux")]
             midi_target: None,
         }
     }
 
+    fn channel_peaks(&self) -> BTreeMap<usize, [f64; 2]> {
+        self.devices
+            .iter()
+            .map(|(&id, control)| (id, control.meter.take()))
+            .collect()
+    }
+
     fn submit(&mut self, mut frame: InputFrame) -> Result<(), &'static str> {
         let transport = frame.transport?;
         self.output.reclaim();
         frame.devices.sort_unstable_by_key(|device| device.id);
+        let mut meters = BTreeMap::new();
         if !self
             .devices
             .keys()
@@ -167,6 +169,7 @@ impl RackControls {
         {
             let ids = frame.devices.iter().map(|device| device.id).collect();
             let layout = RackLayout::new(ids, self.rate, |id| self.devices.contains_key(&id));
+            meters.extend(layout.meters());
             self.output.send(RackMessage::Slots(layout))?;
             self.devices.retain(|id, _| {
                 frame
@@ -180,6 +183,9 @@ impl RackControls {
                 Entry::Occupied(entry) => entry.into_mut(),
                 Entry::Vacant(entry) => entry.insert(DeviceControl {
                     controller: Controller::new(PendingControl::default(), self.rate)?,
+                    meter: meters
+                        .remove(&device.id)
+                        .ok_or("New audio channel is missing its meter")?,
                     mix: ChannelMix::default(),
                     routes: [None; 2],
                 }),
@@ -189,7 +195,7 @@ impl RackControls {
             } else {
                 control.controller.silence()?;
             }
-            if let Some(command) = control.controller.sink_mut().0.take() {
+            if let Some(command) = control.controller.sink_mut().take() {
                 self.output
                     .send(RackMessage::Configure(device.id, command))?;
             }
@@ -208,6 +214,11 @@ impl RackControls {
         if transport != self.transport {
             self.output.send(RackMessage::Transport(transport))?;
             self.transport = transport;
+        }
+        if self.return_level.to_bits() != frame.return_level.to_bits() {
+            self.output
+                .send(RackMessage::ReturnLevel(frame.return_level))?;
+            self.return_level = frame.return_level;
         }
         if self.master_level.to_bits() != frame.master_level.to_bits() {
             self.output
@@ -238,6 +249,14 @@ impl RackControls {
     fn submit_effects(&mut self, inserts: Vec<Insert>) -> Result<(), &'static str> {
         if self.inserts == inserts {
             return Ok(());
+        }
+        if inserts
+            .iter()
+            .filter(|insert| insert.target == crate::playback::rack::effects::Target::Return)
+            .count()
+            > 1
+        {
+            return Err("The shared return can host one effect");
         }
         for insert in &inserts {
             insert.settings.validate()?;

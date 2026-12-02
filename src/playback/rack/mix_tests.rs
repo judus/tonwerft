@@ -284,3 +284,74 @@ fn stopping_rack_tracks_preserves_a_live_note_on_the_same_instrument() -> Result
     assert!(rack.next_frame().iter().all(|sample| sample.abs() < 1.0e-7));
     Ok(())
 }
+
+#[test]
+fn the_shared_return_adds_only_wet_signal_and_channel_meters_are_post_fader()
+-> Result<(), &'static str> {
+    use super::effects::{EffectLayout, Id, Insert, Target};
+    use crate::effects::{Kind, Settings};
+    let rate = SampleRate::new(48_000)?;
+    let make = || {
+        let mut rack = RackPlayback::new(rate);
+        let layout = RackLayout::new(vec![1], rate, |_| false);
+        let tap = layout.meters().next().ok_or("Missing channel meter")?.1;
+        rack.replace_slots(layout);
+        rack.set_channel_mix(
+            1,
+            ChannelMix {
+                level: 0.5,
+                balance: -1.0,
+                send: 1.0,
+                ..ChannelMix::default()
+            },
+        );
+        for _ in 0..300 {
+            rack.next_frame();
+        }
+        rack.configure(1, &Command::Live(LiveControl::default()));
+        rack.deliver(1, Edge::press(Note::new(60)?));
+        Ok::<_, &'static str>((rack, tap))
+    };
+    let (mut dry, _) = make()?;
+    let (mut rack, meter) = make()?;
+    let effect = Insert {
+        id: Id::Rack(5),
+        target: Target::Return,
+        powered: true,
+        settings: Settings {
+            kind: Kind::Delay,
+            knobs: [0.0, 0.0, 0.0, 1.0],
+        },
+    };
+    rack.replace_effects(EffectLayout::prepare(&[effect], &[], rate));
+    let mut source = Vec::new();
+    let mut expected_peak = 0.0_f64;
+    let mut return_peak = 0.0_f64;
+    for frame in 0_usize..1200 {
+        let original = dry.next_frame()[0];
+        source.push(original);
+        let wet = frame.checked_sub(480).map_or(0.0, |i| source[i]);
+        let [left, right] = rack.next_frame();
+        assert!((left - original - wet).abs() < 1.0e-12);
+        assert!(right.abs() < f64::EPSILON);
+        expected_peak = expected_peak.max(original.abs());
+        return_peak = return_peak.max(wet.abs());
+    }
+    let published_return = rack.publish_channel_peaks();
+    let channels = meter.take();
+    assert!((published_return[0] - return_peak).abs() < 1.0e-12);
+    assert!((channels[0] - expected_peak).abs() < 1.0e-12);
+    assert!(expected_peak > 0.01 && return_peak > 0.01);
+    assert!(meter.take().iter().all(|peak| peak.abs() < f64::EPSILON));
+
+    rack.set_effect(Insert {
+        powered: false,
+        ..effect
+    });
+    let mut difference = 0.0_f64;
+    for _ in 0..16_000 {
+        difference = (rack.next_frame()[0] - dry.next_frame()[0]).abs();
+    }
+    assert!(difference < 1.0e-7);
+    Ok(())
+}

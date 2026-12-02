@@ -39,7 +39,14 @@ fn render_at_width(
             time,
             ..Default::default()
         },
-        |ui| playback = rack.show(ui, Finish::default(), super::Playheads::default(), [0.0; 2]),
+        |ui| {
+            playback = rack.show(
+                ui,
+                Finish::default(),
+                super::Playheads::default(),
+                &super::Meters::default(),
+            );
+        },
     );
     output.textures_delta.clear();
     (output, playback)
@@ -751,5 +758,50 @@ fn arrangement_recalls_after_rack_reorder_and_rejects_invalid_targets() -> anyho
     let before = restored.session.arrangement.clone();
     assert!(super::rack_file::open(&mut restored.session, &path).is_err());
     assert_eq!(restored.session.arrangement, before);
+    Ok(())
+}
+
+#[test]
+fn the_transport_demo_exports_a_playable_stereo_wav_with_its_return() -> anyhow::Result<()> {
+    use crate::{
+        effects::Kind,
+        playback::rack::effects::Target,
+        rack_export::{self, Range},
+    };
+
+    let mut rack = Rack::default();
+    rack.session.add_transport_demo();
+    rack.session.devices[1].mix.send = 0.61;
+    rack.session.return_level = 0.75;
+    rack.session.add_effect(Kind::Delay, Some(Target::Return));
+    let directory = tempfile::tempdir()?;
+    let project = directory.path().join("Demo.madrack");
+    super::rack_file::export_portable(&rack.session, &project)?;
+    super::rack_file::open(&mut rack.session, &project)?;
+    assert_eq!(rack.session.effects[0].target, Some(Target::Return));
+    assert!((rack.session.devices[1].mix.send - 0.61).abs() < f64::EPSILON);
+    assert!((rack.session.return_level - 0.75).abs() < f64::EPSILON);
+    let path = directory.path().join("Mix.wav");
+    rack_export::write(&path, rack.audio_frame(), Range { bars: 1, tail: 1 })?;
+    let wav = std::fs::read(path)?;
+    assert_eq!(&wav[..4], b"RIFF");
+    assert_eq!(&wav[8..12], b"WAVE");
+    assert_eq!(&wav[22..24], &2_u16.to_le_bytes());
+    assert_eq!(&wav[24..28], &48_000_u32.to_le_bytes());
+    assert_eq!(wav.len(), 44 + 4 * 144_000);
+    assert!(
+        wav[44..44 + 4 * 96000]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|pair| *pair != [0, 0])
+    );
+    assert!(
+        wav[44 + 4 * 96000..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|pair| *pair != [0, 0])
+    );
     Ok(())
 }
