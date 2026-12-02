@@ -4,6 +4,30 @@ use eframe::egui::{self, Event, FullOutput, Modifiers, PointerButton, Pos2, Shap
 use super::{Finish, InputFrame, PlaybackRequest, Rack};
 use crate::presentation::theme;
 
+#[test]
+fn opens_rack_from_path_and_reports_open_failures() -> anyhow::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("Portable rack é.twf");
+    let mut source = super::Session::default();
+    source.add_example("Launch rack", super::examples::xm_stack());
+    super::rack_file::export_portable(&source, &path)?;
+
+    let mut rack = Rack::default();
+    rack.open_rack(&path);
+    let message = format!("Opened {}", path.display());
+    assert_eq!(rack.status(), Some((message.as_str(), false)));
+
+    let (output, _) = render(&mut rack, &egui::Context::default(), Vec::new());
+    assert!(text_shape(&output, "LAUNCH RACK").is_some());
+
+    rack.open_rack(&directory.path().join("Missing rack.twf"));
+    let (message, is_error) = rack.status().context("Missing rack open status")?;
+    assert!(is_error && message.contains("Missing rack.twf"));
+    let (output, _) = render(&mut rack, &egui::Context::default(), Vec::new());
+    assert!(text_shape(&output, "LAUNCH RACK").is_some());
+    Ok(())
+}
+
 fn render(
     rack: &mut Rack,
     context: &egui::Context,

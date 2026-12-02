@@ -1,15 +1,18 @@
 //! Standalone desktop entry point.
 
 use eframe::egui;
+use std::path::PathBuf;
 
-/// Run `Tonwerft` in a native desktop window.
+/// Run `Tonwerft` in a native desktop window, optionally opening a rack path.
 ///
 /// # Errors
 ///
-/// Returns an error when the native window fails to open.
+/// Returns an error for multiple arguments or when the native window fails to open.
 pub fn run_desktop() -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::args_os().nth(1).is_some() {
-        return Err("Usage: tonwerft".into());
+    let mut arguments = std::env::args_os().skip(1);
+    let rack_path = arguments.next().map(PathBuf::from);
+    if arguments.next().is_some() {
+        return Err("Usage: tonwerft [rack.twf]".into());
     }
 
     let options = eframe::NativeOptions {
@@ -22,9 +25,9 @@ pub fn run_desktop() -> Result<(), Box<dyn std::error::Error>> {
     eframe::run_native(
         "Tonwerft",
         options,
-        Box::new(|cc| {
+        Box::new(move |cc| {
             crate::presentation::configure(&cc.egui_ctx);
-            let app = crate::app::TonwerftApp::open(&cc.egui_ctx);
+            let app = crate::app::TonwerftApp::open(&cc.egui_ctx, rack_path.as_deref());
             Ok(Box::new(app))
         }),
     )?;

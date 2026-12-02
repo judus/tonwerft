@@ -1,4 +1,5 @@
 use eframe::egui::{self, RichText};
+use std::path::Path;
 
 use super::{routing_sketch::Rack, theme};
 #[cfg(target_os = "linux")]
@@ -16,6 +17,10 @@ pub(crate) struct Workbench {
 }
 
 impl Workbench {
+    pub(crate) fn open_rack(&mut self, path: &Path) {
+        self.rack.open_rack(path);
+    }
+
     pub(crate) fn show(
         &mut self,
         ui: &mut egui::Ui,

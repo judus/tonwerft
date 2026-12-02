@@ -2,6 +2,7 @@ use eframe::egui;
 use std::{
     borrow::Cow,
     collections::{BTreeMap, btree_map::Entry},
+    path::Path,
 };
 
 use crate::{
@@ -71,7 +72,7 @@ impl AudioSession {
 }
 
 impl TonwerftApp {
-    pub(crate) fn open(context: &egui::Context) -> Self {
+    pub(crate) fn open(context: &egui::Context, rack_path: Option<&Path>) -> Self {
         let mut app = Self {
             audio: None,
             workbench: Workbench::default(),
@@ -80,6 +81,9 @@ impl TonwerftApp {
             midi_selection: crate::application::midi::Selection::default(),
         };
         app.reconnect(context);
+        if let Some(path) = rack_path {
+            app.workbench.open_rack(path);
+        }
         app
     }
 

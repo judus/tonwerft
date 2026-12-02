@@ -14,7 +14,10 @@ mod session;
 mod transport;
 mod wav_dialog;
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 use anyhow::{Result, ensure};
 use eframe::egui;
@@ -120,7 +123,9 @@ impl Rack {
             ui.separator();
             if ui.button("Open Rack…").clicked() {
                 ui.close();
-                self.open_rack();
+                if let Some(path) = rack_dialog().set_title("Open Tonwerft Rack").pick_file() {
+                    self.open_rack(&path);
+                }
             }
             if ui.button("Save Rack…").clicked() {
                 ui.close();
@@ -140,20 +145,18 @@ impl Rack {
         }
     }
 
-    fn open_rack(&mut self) {
-        if let Some(path) = rack_dialog().set_title("Open Tonwerft Rack").pick_file() {
-            let result = rack_file::open(&mut self.session, &path);
-            if result.is_ok() {
-                self.reveal_selected();
-                self.collapsed_devices.clear();
-                self.transport.playing = false;
-                #[cfg(target_os = "linux")]
-                {
-                    self.midi_learn = midi::Learn::default();
-                }
+    pub(in crate::presentation) fn open_rack(&mut self, path: &Path) {
+        let result = rack_file::open(&mut self.session, path);
+        if result.is_ok() {
+            self.reveal_selected();
+            self.collapsed_devices.clear();
+            self.transport.playing = false;
+            #[cfg(target_os = "linux")]
+            {
+                self.midi_learn = midi::Learn::default();
             }
-            self.report(result.map(|()| format!("Opened {}", path.display())));
         }
+        self.report(result.map(|()| format!("Opened {}", path.display())));
     }
 
     fn save_rack(&mut self, portable: bool) {

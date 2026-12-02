@@ -116,3 +116,22 @@ jobs:
           path: dist/Forge-Bass-windows-x64-vst3.zip
           archive: false
           if-no-files-found: error
+
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/package-windows-installer.ps1 -AppDir (Join-Path $env:RUNNER_TEMP Tonwerft) -OutputDir dist
+
+      - name: Verify Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/check-windows-installer.ps1 -Installer (Resolve-Path dist/Tonwerft-windows-x64-setup.exe) -PortableExe target/release/tonwerft.exe
+
+      - name: Upload Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: dist/Tonwerft-windows-x64-setup.exe
+          archive: false
+          if-no-files-found: error

@@ -18,9 +18,14 @@ and download the artifact for your OS.
 | Windows x64 | `Tonwerft-windows-x64.zip` | `Forge-Bass-windows-x64-vst3.zip` |
 | Linux x86-64 | `Tonwerft-linux-x86_64.AppImage` | `Forge-Bass-linux-x86_64-vst3.tar.gz` |
 
-On Windows, extract the app ZIP and run `Tonwerft.exe`. On Linux, make the
-AppImage executable and run it. See the [Linux preview instructions](docs/LINUX-PREVIEW.md)
-for runtime setup. To use Forge Bass in a DAW, extract the separate plug-in
+On Windows, run the optional `Tonwerft-windows-x64-setup.exe` to install Tonwerft,
+set up double-click opening of `.twf` racks, and install the bundled Microsoft
+Visual C++ x64 runtime if needed. Setup requires administrator permission. The ZIP
+is also available. Extract it and run `Tonwerft.exe`, or pass a rack path to open it.
+
+On Linux, make the AppImage executable and run it. See the
+[Linux preview instructions](docs/LINUX-PREVIEW.md) for runtime setup.
+To use Forge Bass in a DAW, extract the separate plug-in
 archive and put the entire `Forge Bass.vst3` bundle in the host's
 [VST3 folder](https://steinbergmedia.github.io/vst3_dev_portal/pages/Technical%2BDocumentation/Locations%2BFormat/Plugin%2BLocations.html).
 
