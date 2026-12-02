@@ -8,7 +8,23 @@ Start the design review with [the short handoff](docs/REVIEW.md), then the
 [module and routing proposal](docs/MODULES-AND-ROUTING.md). The proposal covers
 the broader graph, mixer, modulation and plugin design.
 
-## Run
+## Download
+
+Open the latest successful [Build packages run](https://github.com/judus/tonwerft/actions/workflows/build-packages.yml)
+and download the artifact for your OS.
+
+| Platform | Standalone app | Forge Bass plug-in |
+| --- | --- | --- |
+| Windows x64 | `Tonwerft-windows-x64.zip` | `Forge-Bass-windows-x64-vst3.zip` |
+| Linux x86-64 | `Tonwerft-linux-x86_64.AppImage` | `Forge-Bass-linux-x86_64-vst3.tar.gz` |
+
+On Windows, extract the app ZIP and run `Tonwerft.exe`. On Linux, make the
+AppImage executable and run it. See the [Linux preview instructions](docs/LINUX-PREVIEW.md)
+for runtime setup. To use Forge Bass in a DAW, extract the separate plug-in
+archive and put the entire `Forge Bass.vst3` bundle in the host's
+[VST3 folder](https://steinbergmedia.github.io/vst3_dev_portal/pages/Technical%2BDocumentation/Locations%2BFormat/Plugin%2BLocations.html).
+
+## Build from source
 
 Install Rust with [rustup](https://rustup.rs/), then run from this directory:
 
@@ -20,10 +36,10 @@ cargo run --locked
 The app opens in the **Rack** with **2-XM** loaded. Click an instrument's keyboard
 icon to route the shared keyboard and wheels to it. Click and hold a key, or play C4 through
 B4 with A W S E D F T G Y H U J. Closing the window releases the audio device.
-Build a release executable with `cargo build --release --locked`. Run
-`scripts/package-linux.sh /path/to/Tonwerft-Linux-x86_64.tar.gz` to make the
-installable archive. See the [Linux preview instructions](docs/LINUX-PREVIEW.md)
-for setup and device recovery.
+Build a release executable with `cargo build --release --locked`. On Linux,
+use `scripts/package-appimage.sh /path/to/Tonwerft-linux-x86_64.AppImage`
+with `desktop-file-utils` and `curl` installed. The existing
+`scripts/package-linux.sh` builds a tar archive.
 
 ## Forge Bass VST3
 
@@ -36,7 +52,8 @@ engine, automate **Filter cutoff**, and save the cutoff with the DAW project.
 
 Build with the [Steinberg VST3 SDK](https://github.com/steinbergmedia/vst3sdk)
 at commit `3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96` and its submodules,
-CMake 3.25 or newer, C++17 and the pinned Rust toolchain.
+CMake 3.25 or newer, C++17 and the pinned Rust toolchain. On Windows, use Git Bash
+and Visual Studio with the Desktop Development with C++ workload.
 
 ```sh
 scripts/build-forge-bass.sh /path/to/vst3sdk /path/to/build

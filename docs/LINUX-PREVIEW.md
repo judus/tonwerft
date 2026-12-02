@@ -1,8 +1,16 @@
 # Tonwerft Linux preview
 
-Extract the archive anywhere you can write, then launch `./Tonwerft/tonwerft`.
-This x86-64 build was made for Ubuntu 24.04-class Linux distributions. It uses
-the system ALSA library and an OpenGL-capable desktop. The packaged executable runs without Rust.
+Run the x86-64 AppImage from a Linux desktop.
+
+```sh
+chmod +x Tonwerft-linux-x86_64.AppImage
+./Tonwerft-linux-x86_64.AppImage
+```
+
+On a system without FUSE, launch it with
+`APPIMAGE_EXTRACT_AND_RUN=1 ./Tonwerft-linux-x86_64.AppImage`. If you have the tar
+archive, extract it and launch `./Tonwerft/tonwerft`. Both packages use the
+system ALSA library and an OpenGL-capable desktop.
 
 On a minimal Ubuntu 24.04 desktop, install the runtime libraries if needed.
 

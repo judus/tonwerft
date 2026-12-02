@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tonwerft
+Comment=Modular instrument workbench
+Exec=tonwerft
+Icon=tonwerft
+Categories=AudioVideo;Audio;Midi;
+Terminal=false

@@ -1,0 +1,118 @@
+name: Build packages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.platform }} packages
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux x86-64
+            runner: ubuntu-22.04
+          - platform: Windows x64
+            runner: windows-2025
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: steinbergmedia/vst3sdk
+          ref: 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96
+          submodules: recursive
+          path: .build/vst3sdk
+          persist-credentials: false
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev desktop-file-utils
+
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: rustup toolchain install --no-self-update
+
+      - name: Check the workspace
+        shell: bash
+        run: ./scripts/check.sh
+
+      - name: Build and validate Forge Bass
+        shell: bash
+        run: ./scripts/build-forge-bass.sh .build/vst3sdk "$RUNNER_TEMP/forge"
+
+      - name: Package Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p dist
+          ./scripts/package-appimage.sh dist/Tonwerft-linux-x86_64.AppImage
+          vst3="$RUNNER_TEMP/forge/vst3/VST3/Release"
+          test -f "$vst3/Forge Bass.vst3/Contents/x86_64-linux/Forge Bass.so"
+          tar -C "$vst3" -czf dist/Forge-Bass-linux-x86_64-vst3.tar.gz "Forge Bass.vst3"
+
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --locked --release --bin tonwerft
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -Type Directory -Force -Path dist | Out-Null
+          $app = Join-Path $env:RUNNER_TEMP Tonwerft
+          New-Item -Type Directory -Force -Path $app | Out-Null
+          Copy-Item target/release/tonwerft.exe (Join-Path $app Tonwerft.exe)
+          Copy-Item src/presentation/fonts/NotoSans-OFL.txt $app
+          Compress-Archive -Path "$app/*" -DestinationPath dist/Tonwerft-windows-x64.zip
+          $bundle = Join-Path $env:RUNNER_TEMP 'forge/vst3/VST3/Release/Forge Bass.vst3'
+          if (!(Test-Path (Join-Path $bundle 'Contents/x86_64-win/Forge Bass.vst3') -PathType Leaf)) {
+            throw "The x64 Windows Forge Bass VST3 is missing from $bundle"
+          }
+          Compress-Archive -LiteralPath $bundle -DestinationPath dist/Forge-Bass-windows-x64-vst3.zip
+
+      - name: Upload Linux AppImage
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: dist/Tonwerft-linux-x86_64.AppImage
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload Linux VST3
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: dist/Forge-Bass-linux-x86_64-vst3.tar.gz
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload Windows ZIP
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: dist/Tonwerft-windows-x64.zip
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload Windows VST3
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: dist/Forge-Bass-windows-x64-vst3.zip
+          archive: false
+          if-no-files-found: error
