@@ -5,6 +5,7 @@ use super::{
     SequenceRequest, VoiceRequest,
 };
 use crate::{
+    effects::Settings as EffectSettings,
     envelope::EnvelopeSettings,
     filter::{KeyTracking, MAX_CUTOFF_OCTAVES},
     instrument::Endpoint,
@@ -43,6 +44,7 @@ pub(crate) enum Module {
     ControlMixer,
     Filter(FilterRequest, KeyTracking),
     LevelPan(OutputRequest),
+    StereoEffect(EffectSettings),
     Master,
     Mixer,
     Unsupported,
@@ -100,7 +102,14 @@ impl Destination {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct StereoEffect {
+    pub(crate) node: usize,
+    pub(crate) settings: EffectSettings,
+}
+
 pub(crate) struct Jam {
+    pub(crate) effects: Vec<StereoEffect>,
     pub(crate) sequencer: usize,
     bass: Option<Voice>,
     kick: Option<Voice>,
@@ -149,12 +158,15 @@ pub(crate) struct Voice {
     audio: AuthoredPlan,
 }
 
-pub(crate) struct KeyboardInstrument(pub(crate) LayerSet<Voice>);
+pub(crate) struct KeyboardInstrument {
+    pub(crate) layers: LayerSet<Voice>,
+    pub(crate) effects: Vec<StereoEffect>,
+}
 
 impl KeyboardInstrument {
     #[cfg(feature = "desktop")]
     pub(crate) fn has_two_layers(&self) -> bool {
-        self.0[0].is_some() && self.0[1].is_some()
+        self.layers[0].is_some() && self.layers[1].is_some()
     }
 
     pub(crate) fn live_request(
@@ -192,7 +204,7 @@ impl KeyboardInstrument {
         wheels: Wheels,
     ) -> Result<LayerSet<VoiceRequest>, &'static str> {
         let mut layers = [None; STEREO_INPUTS];
-        for (request, layer) in layers.iter_mut().zip(&self.0) {
+        for (request, layer) in layers.iter_mut().zip(&self.layers) {
             *request = layer
                 .as_ref()
                 .map(|voice| voice.request(note, wheels))
@@ -553,10 +565,13 @@ impl Compiler<'_> {
 impl Patch {
     /// Compile the keyboard layers connected to the master.
     pub(crate) fn prepare(&self) -> Result<KeyboardInstrument, &'static str> {
-        let source = self.master_source()?;
+        let (source, effects) = self.stereo_output()?;
         if !matches!(self.modules.get(source.node), Some(Module::Mixer)) {
             let (voice, _) = self.keyboard_voice(source.node)?;
-            return Ok(KeyboardInstrument(one_layer(voice)));
+            return Ok(KeyboardInstrument {
+                layers: one_layer(voice),
+                effects,
+            });
         }
 
         let mut keyboard = None;
@@ -574,7 +589,7 @@ impl Patch {
         if keyboard.is_none() {
             return Err("Connect a Level / pan to Stereo mixer.");
         }
-        Ok(KeyboardInstrument(layers))
+        Ok(KeyboardInstrument { layers, effects })
     }
 
     fn keyboard_voice(&self, level: usize) -> Result<(Voice, Endpoint), &'static str> {
@@ -588,12 +603,13 @@ impl Patch {
     pub(crate) fn prepare_jam(&self) -> Result<Jam, &'static str> {
         if matches!(self.modules.as_slice(), [Module::Sequencer]) && self.routes.is_empty() {
             return Ok(Jam {
+                effects: Vec::new(),
                 sequencer: 0,
                 bass: None,
                 kick: None,
             });
         }
-        let mixer = self.master_source()?;
+        let (mixer, effects) = self.stereo_output()?;
         if !matches!(self.modules.get(mixer.node), Some(Module::Mixer)) {
             return Err("Connect the sequenced voices to Stereo mixer, then Master output.");
         }
@@ -617,10 +633,30 @@ impl Patch {
             }
         }
         Ok(Jam {
+            effects,
             sequencer: sequencer.ok_or("Connect at least one sequenced voice to Stereo mixer.")?,
             bass,
             kick,
         })
+    }
+
+    fn stereo_output(&self) -> Result<(Endpoint, Vec<StereoEffect>), &'static str> {
+        let mut source = self.master_source()?;
+        let mut effects: Vec<StereoEffect> = Vec::new();
+        while let Some(Module::StereoEffect(settings)) = self.modules.get(source.node) {
+            if effects.iter().any(|stage| stage.node == source.node) {
+                return Err("Stereo effects form a cycle");
+            }
+            effects.push(StereoEffect {
+                node: source.node,
+                settings: settings.validate()?,
+            });
+            source = self
+                .source(source.node, 0)
+                .ok_or("Connect a stereo signal to the effect input")?;
+        }
+        effects.reverse();
+        Ok((source, effects))
     }
 
     fn master_source(&self) -> Result<Endpoint, &'static str> {

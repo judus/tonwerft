@@ -69,6 +69,18 @@ impl ModuleKind {
             Self::MonoMixer => MONO_MIXER,
             Self::Mixer => MIXER,
             Self::Effects => EFFECTS,
+            Self::Delay => ModuleDisplay {
+                title: "Stereo Delay",
+                category: "EFFECT",
+                description: "Stereo repeats with feedback, damping and dry/wet mix.",
+                fields: &[],
+            },
+            Self::Reverb => ModuleDisplay {
+                title: "Stereo Reverb",
+                category: "EFFECT",
+                description: "Stereo room ambience with decay, pre-delay, damping and dry/wet mix.",
+                fields: &[],
+            },
             Self::Master => MASTER,
         }
     }

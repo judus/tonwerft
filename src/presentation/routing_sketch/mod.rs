@@ -7,6 +7,7 @@ mod connections;
 mod document;
 mod editor;
 mod editor_inspector;
+mod effect_panel;
 mod envelope_panel;
 mod examples;
 mod filter_panel;

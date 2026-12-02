@@ -7,8 +7,9 @@ use anyhow::{Context, Result, ensure};
 
 use crate::{
     application::midi::{ControlTarget, Routing},
+    effects::{Kind, Settings},
     instrument::controls::Parameter,
-    playback::rack::mix::ChannelMix,
+    playback::rack::{effects::Target, mix::ChannelMix},
 };
 
 use super::super::{document, editor::Editor, instrument_file, model::Diagram};
@@ -50,9 +51,17 @@ pub(super) struct Device {
     pub(super) patch: Option<PatchEntry>,
 }
 
+pub(super) struct RackEffect {
+    pub(super) id: usize,
+    pub(super) powered: bool,
+    pub(super) target: Option<Target>,
+    pub(super) settings: Settings,
+}
+
 pub(super) struct Session {
     pub(super) instruments: Vec<Instrument>,
     pub(super) devices: Vec<Device>,
+    pub(super) effects: Vec<RackEffect>,
     pub(super) selected: Option<usize>,
     pub(super) midi: Routing,
     pub(super) master_level: f64,
@@ -66,6 +75,7 @@ impl Default for Session {
         Self {
             instruments: Vec::new(),
             devices: Vec::new(),
+            effects: Vec::new(),
             selected: None,
             midi: Routing::default(),
             master_level: 1.0,
@@ -77,6 +87,27 @@ impl Default for Session {
 }
 
 impl Session {
+    pub(super) fn add_effect(&mut self, kind: Kind, target: Option<Target>) -> usize {
+        self.place_effect(Settings::new(kind), target, true)
+    }
+
+    pub(super) fn place_effect(
+        &mut self,
+        settings: Settings,
+        target: Option<Target>,
+        powered: bool,
+    ) -> usize {
+        let id = self.next_device;
+        self.next_device += 1;
+        self.effects.push(RackEffect {
+            id,
+            powered,
+            target,
+            settings,
+        });
+        id
+    }
+
     pub(super) fn add(&mut self, instrument: usize) {
         self.place(instrument, true);
     }
@@ -104,6 +135,7 @@ impl Session {
         self.instruments = instruments;
         self.midi = Routing::default();
         self.devices.clear();
+        self.effects.clear();
         for (instrument, powered) in devices {
             self.place(instrument, powered);
         }
@@ -238,6 +270,11 @@ impl Session {
     pub(super) fn remove(&mut self, index: usize) {
         let removed = self.devices.remove(index);
         self.midi.remove_device(removed.id);
+        for effect in &mut self.effects {
+            if effect.target == Some(Target::Channel(removed.id)) {
+                effect.target = None;
+            }
+        }
         for device in &mut self.devices {
             for route in &mut device.routes {
                 if *route == Some(removed.id) {

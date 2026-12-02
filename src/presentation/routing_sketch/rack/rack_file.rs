@@ -5,8 +5,12 @@ use std::{
 
 use crate::{
     application::midi::Routing,
+    effects::Settings as EffectSettings,
     instrument::patch::Patch,
-    playback::rack::mix::{ChannelMix, validate_level},
+    playback::rack::{
+        effects::Target,
+        mix::{ChannelMix, validate_level},
+    },
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -23,7 +27,7 @@ use super::{
 };
 
 const FORMAT: &str = "madsynth.rack";
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 const RACK_WITHOUT_PATCHES: u32 = 2;
 const RACK_WITH_FILE_PATCHES: u32 = 3;
 
@@ -34,6 +38,8 @@ struct RackFile {
     version: u32,
     instruments: Vec<InstrumentRecord>,
     devices: Vec<DeviceRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    effects: Vec<EffectRecord>,
     master_level: f64,
     #[serde(default, skip_serializing_if = "Routing::is_empty")]
     midi: Routing,
@@ -70,6 +76,21 @@ struct DeviceRecord {
 enum PatchRecord {
     Source(Source),
     FilePath(PathBuf),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EffectRecord {
+    settings: EffectSettings,
+    powered: bool,
+    target: Option<EffectTarget>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum EffectTarget {
+    Channel(usize),
+    Master,
 }
 
 impl RackFile {
@@ -129,11 +150,32 @@ impl RackFile {
             .map_err(anyhow::Error::msg)
             .context("Invalid master level")?;
         let midi = session.midi.remap(|id| slots.get(&id).copied())?;
+        let effects = session
+            .effects
+            .iter()
+            .map(|effect| {
+                let target = match effect.target {
+                    Some(Target::Channel(id)) => Some(EffectTarget::Channel(
+                        *slots
+                            .get(&id)
+                            .context("Effect insert points to a missing rack channel")?,
+                    )),
+                    Some(Target::Master) => Some(EffectTarget::Master),
+                    None => None,
+                };
+                Ok(EffectRecord {
+                    settings: effect.settings.validate().map_err(anyhow::Error::msg)?,
+                    powered: effect.powered,
+                    target,
+                })
+            })
+            .collect::<Result<_>>()?;
         Ok(Self {
             format: FORMAT.into(),
             version: VERSION,
             instruments,
             devices,
+            effects,
             master_level: session.master_level,
             midi,
         })
@@ -145,6 +187,7 @@ impl RackFile {
         validate_level(self.master_level)
             .map_err(anyhow::Error::msg)
             .context("Invalid master level")?;
+        self.validate_effects()?;
         let mut referenced = HashSet::new();
         for (index, device) in self.devices.iter().enumerate() {
             ensure!(
@@ -228,6 +271,31 @@ impl RackFile {
             slot.diagram = diagram;
             slot.patch = patch;
         }
+        for effect in self.effects {
+            let target = effect.target.map(|target| match target {
+                EffectTarget::Channel(index) => Target::Channel(ids[index]),
+                EffectTarget::Master => Target::Master,
+            });
+            session.place_effect(effect.settings, target, effect.powered);
+        }
+        Ok(())
+    }
+
+    fn validate_effects(&self) -> Result<()> {
+        for (index, effect) in self.effects.iter().enumerate() {
+            effect
+                .settings
+                .validate()
+                .map_err(anyhow::Error::msg)
+                .with_context(|| format!("Invalid effect settings at rack effect {}", index + 1))?;
+            if let Some(EffectTarget::Channel(channel)) = effect.target {
+                ensure!(
+                    channel < self.devices.len(),
+                    "Rack effect {} points to a missing channel",
+                    index + 1
+                );
+            }
+        }
         Ok(())
     }
 
@@ -236,6 +304,10 @@ impl RackFile {
             (RACK_WITHOUT_PATCHES..=VERSION).contains(&self.version),
             "Unsupported rack version {}",
             self.version
+        );
+        ensure!(
+            self.version == VERSION || self.effects.is_empty(),
+            "Rack effects require rack version {VERSION}"
         );
         ensure!(
             self.devices.iter().all(|device| match self.version {

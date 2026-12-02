@@ -52,6 +52,8 @@ pub(crate) enum ModuleKind {
     Mixer = 16,
     Effects = 17,
     Master = 18,
+    Delay = 19,
+    Reverb = 20,
 }
 
 struct Ports {
@@ -85,6 +87,7 @@ pub(crate) enum ModuleSettings {
     MonoMixer([f32; MONO_INPUTS]),
     Mixer,
     Effects,
+    StereoEffect(crate::effects::Settings),
     Master,
 }
 
@@ -109,6 +112,10 @@ impl ModuleSettings {
             Self::MonoMixer(_) => ModuleKind::MonoMixer,
             Self::Mixer => ModuleKind::Mixer,
             Self::Effects => ModuleKind::Effects,
+            Self::StereoEffect(settings) => match settings.kind {
+                crate::effects::Kind::Delay => ModuleKind::Delay,
+                crate::effects::Kind::Reverb => ModuleKind::Reverb,
+            },
             Self::Master => ModuleKind::Master,
         }
     }
@@ -116,7 +123,7 @@ impl ModuleSettings {
 
 impl ModuleKind {
     #[cfg(feature = "desktop")]
-    pub(crate) const ALL: [Self; 19] = [
+    pub(crate) const ALL: [Self; 20] = [
         Self::Keyboard,
         Self::Sequencer,
         Self::Mapping,
@@ -134,7 +141,8 @@ impl ModuleKind {
         Self::LevelPan,
         Self::MonoMixer,
         Self::Mixer,
-        Self::Effects,
+        Self::Delay,
+        Self::Reverb,
         Self::Master,
     ];
 
@@ -218,6 +226,7 @@ impl ModuleKind {
             Self::MonoMixer => device_specs::MONO_MIXER,
             Self::Mixer => device_specs::MIXER,
             Self::Effects => device_specs::EFFECTS,
+            Self::Delay | Self::Reverb => device_specs::STEREO_EFFECT,
             Self::Master => device_specs::MASTER,
         }
     }
@@ -248,6 +257,12 @@ impl ModuleKind {
             Self::MonoMixer => ModuleSettings::MonoMixer([DEFAULT_MIXER_GAIN; MONO_INPUTS]),
             Self::Mixer => ModuleSettings::Mixer,
             Self::Effects => ModuleSettings::Effects,
+            Self::Delay => ModuleSettings::StereoEffect(crate::effects::Settings::new(
+                crate::effects::Kind::Delay,
+            )),
+            Self::Reverb => ModuleSettings::StereoEffect(crate::effects::Settings::new(
+                crate::effects::Kind::Reverb,
+            )),
             Self::Master => ModuleSettings::Master,
         }
     }

@@ -3,7 +3,7 @@
 use super::{InstrumentGraph, ModuleSettings};
 use crate::application::{
     FilterRequest, LfoRequest, OscillatorRequest, OutputRequest, PitchRequest,
-    audition::{Jam, KeyboardInstrument, Module, Patch, Route},
+    audition::{Jam, KeyboardInstrument, Module, Patch, Route, StereoEffect},
 };
 
 pub(crate) enum Prepared {
@@ -13,6 +13,18 @@ pub(crate) enum Prepared {
         jam: Result<Box<Jam>, &'static str>,
     },
     Invalid(&'static str),
+}
+
+impl Prepared {
+    pub(crate) fn effects(&self) -> &[StereoEffect] {
+        match self {
+            Self::Keyboard(program) => &program.effects,
+            Self::Sequence {
+                jam: Ok(program), ..
+            } => &program.effects,
+            _ => &[],
+        }
+    }
 }
 
 impl InstrumentGraph {
@@ -90,6 +102,7 @@ impl InstrumentGraph {
                         level_db: level.mul_add(60.0, -60.0),
                         pan: pan.mul_add(2.0, -1.0),
                     }),
+                    ModuleSettings::StereoEffect(settings) => Module::StereoEffect(settings),
                     ModuleSettings::Master => Module::Master,
                     _ => Module::Unsupported,
                 })

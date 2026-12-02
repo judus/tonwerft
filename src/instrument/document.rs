@@ -254,6 +254,9 @@ pub(super) fn validate_settings(preview: ModuleSettings) -> Result<()> {
             );
             &[]
         }
+        ModuleSettings::StereoEffect(settings) => {
+            return settings.validate().map(|_| ()).map_err(anyhow::Error::msg);
+        }
         ModuleSettings::Filter(value) => &[value.cutoff, value.resonance, value.low_high],
         ModuleSettings::Percussion(settings) => {
             settings.validate().map_err(anyhow::Error::msg)?;

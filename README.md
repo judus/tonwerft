@@ -87,8 +87,22 @@ their notes and sequencers running. A source-only sequencer sends notes to the
 destination’s channel strip. The stereo master has its own fader, peak meters
 and a clip indicator.
 
-The mixer and patch selections are saved in rack format version 4. Earlier
-version 2 and 3 racks still open.
+## Stereo effects
+
+Use **Edit → Add Module** to add **Stereo Delay** or **Stereo Reverb** inside an
+instrument. Connect the stereo mixer or Level / pan through the effect to
+Master output. You can chain both effects. Their settings are recalled with
+the instrument and its patches.
+
+Use **Rack → Add Effect** for a rack insert. Pick an instrument channel or
+**Master** in the card’s **Insert on** selector. Effects on the same destination
+run in rack effect order. Channel inserts run before the channel fader, and
+master inserts run before the master fader. Rack effects pair side by side
+when there is room and stack in narrower windows. The power button bypasses
+the effect while passing the original audio.
+
+Rack format version 5 saves effect settings, insert destinations and power
+alongside the mixer and patch selections. Racks saved in versions 2–4 still open.
 
 [Syncussion reference notes](docs/SYNCUSSION.md)
 

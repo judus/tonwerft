@@ -29,7 +29,7 @@ fn remove_cables_matching(
 fn prepare(diagram: &super::Diagram) -> Result<crate::application::audition::Voice, &'static str> {
     compile(diagram)?
         .prepare()?
-        .0
+        .layers
         .into_iter()
         .flatten()
         .next()

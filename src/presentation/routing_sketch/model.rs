@@ -26,6 +26,8 @@ impl ModuleKind {
             Self::Envelope
                 | Self::Lfo
                 | Self::RoutingSwitch
+                | Self::Delay
+                | Self::Reverb
                 | Self::Oscillator
                 | Self::Filter
                 | Self::PitchSweep
@@ -45,6 +47,7 @@ impl ModuleKind {
             Self::Percussion => egui::vec2(440.0, 294.0),
             Self::Filter => egui::vec2(310.0, 330.0),
             Self::RoutingSwitch => egui::vec2(420.0, 220.0),
+            Self::Delay | Self::Reverb => egui::vec2(440.0, 330.0),
             Self::MonoMixer => egui::vec2(320.0, 280.0),
             _ => egui::vec2(210.0, 242.0),
         }
@@ -54,6 +57,7 @@ impl ModuleKind {
         match self {
             Self::Keyboard => 140.0,
             Self::Filter => 248.0,
+            Self::Delay | Self::Reverb => 282.0,
             Self::RoutingSwitch => 133.0,
             Self::PitchSweep | Self::MonoMixer | Self::LevelPan => 198.0,
             Self::Percussion => 235.0,

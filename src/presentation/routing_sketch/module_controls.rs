@@ -3,7 +3,7 @@
 use eframe::egui;
 
 use super::{
-    cable_control, filter_panel,
+    cable_control, effect_panel, filter_panel,
     model::{Diagram, Endpoint, ModuleKind, ModuleSettings},
     percussion_panel, routing_switch_panel, utility_panels,
 };
@@ -77,6 +77,7 @@ pub(super) fn show(
         }
         ModuleSettings::NoteToPitch(tuning) => utility_panels::note_to_pitch(ui, surface, tuning),
         ModuleSettings::MonoMixer(gains) => utility_panels::mono_mixer(ui, surface, gains),
+        ModuleSettings::StereoEffect(settings) => effect_panel::show(ui, surface, settings),
         _ => {}
     });
 }

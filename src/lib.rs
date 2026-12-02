@@ -7,6 +7,7 @@ mod application;
 mod audio;
 #[cfg(feature = "desktop")]
 mod desktop;
+mod effects;
 mod envelope;
 mod filter;
 mod generator;

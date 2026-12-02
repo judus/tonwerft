@@ -91,6 +91,11 @@ pub(super) const EFFECTS: Ports = Ports {
     outputs: &[const { port("Stereo out", Stereo) }],
 };
 
+pub(super) const STEREO_EFFECT: Ports = Ports {
+    inputs: &[const { port("Stereo in", Stereo) }],
+    outputs: &[const { port("Stereo out", Stereo) }],
+};
+
 pub(super) const MASTER: Ports = Ports {
     inputs: &[const { port("Stereo in", Stereo) }],
     outputs: &[],

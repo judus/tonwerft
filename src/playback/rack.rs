@@ -6,7 +6,9 @@ use crate::generator::{Note, SampleRate};
 #[cfg(target_os = "linux")]
 mod midi;
 
+pub(crate) mod effects;
 pub(crate) mod mix;
+use effects::{EffectLayout, Insert, Target};
 use mix::{ChannelMix, Gain};
 
 #[cfg(test)]
@@ -34,6 +36,7 @@ pub(crate) struct DeviceFrame {
 
 pub(crate) struct InputFrame {
     pub(crate) devices: Vec<DeviceFrame>,
+    pub(crate) inserts: Vec<Insert>,
     pub(crate) master_level: f64,
     pub(crate) keyboard: Option<usize>,
     #[cfg(target_os = "linux")]
@@ -45,6 +48,7 @@ impl Default for InputFrame {
     fn default() -> Self {
         Self {
             devices: Vec::new(),
+            inserts: Vec::new(),
             master_level: 1.0,
             keyboard: None,
             #[cfg(target_os = "linux")]
@@ -102,6 +106,7 @@ impl RackLayout {
 /// Audio-thread storage grows only by exchanging buffers prepared by the application.
 pub(crate) struct RackPlayback {
     slots: Vec<Slot>,
+    effects: EffectLayout,
     keyboard: Option<usize>,
     master: Gain,
     gain_ramp_frames: u32,
@@ -115,6 +120,7 @@ impl RackPlayback {
     pub(crate) fn new(rate: SampleRate) -> Self {
         Self {
             slots: Vec::new(),
+            effects: EffectLayout::default(),
             keyboard: None,
             master: Gain::default(),
             gain_ramp_frames: rate.hz().div_ceil(200),
@@ -149,6 +155,14 @@ impl RackPlayback {
         std::mem::swap(&mut self.slots, &mut next.slots);
         self.update_mix();
         next
+    }
+
+    pub(crate) fn replace_effects(&mut self, layout: EffectLayout) -> EffectLayout {
+        self.effects.replace(layout)
+    }
+
+    pub(crate) fn set_effect(&mut self, insert: Insert) {
+        self.effects.set(insert);
     }
 
     pub(crate) fn configure(&mut self, id: usize, command: &Command) {
@@ -340,11 +354,14 @@ impl RackPlayback {
         }
         let mut sum = [0.0; 2];
         for slot in &mut self.slots {
-            let [left, right] = slot.gain.apply(slot.playback.render_frame());
+            let frame = self
+                .effects
+                .process(Target::Channel(slot.id), slot.playback.render_frame());
+            let [left, right] = slot.gain.apply(frame);
             sum[0] += left;
             sum[1] += right;
         }
-        self.master.apply(sum)
+        self.master.apply(self.effects.process(Target::Master, sum))
     }
 
     pub(crate) fn note_rejected(&self) -> bool {

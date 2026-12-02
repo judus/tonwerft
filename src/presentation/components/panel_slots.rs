@@ -15,6 +15,7 @@ pub(in crate::presentation) enum PanelBody {
 pub(in crate::presentation) struct PanelSlots {
     bounds: Rect,
     zoom: f32,
+    primary_only: bool,
 }
 
 impl PanelSlots {
@@ -31,7 +32,19 @@ impl PanelSlots {
     }
 
     pub(in crate::presentation) const fn zoomed(bounds: Rect, zoom: f32) -> Self {
-        Self { bounds, zoom }
+        Self {
+            bounds,
+            zoom,
+            primary_only: false,
+        }
+    }
+
+    pub(in crate::presentation) const fn knob_row(bounds: Rect) -> Self {
+        Self {
+            bounds,
+            zoom: 1.0,
+            primary_only: true,
+        }
     }
 
     pub(in crate::presentation) const fn zoom(self) -> f32 {
@@ -56,6 +69,9 @@ impl PanelSlots {
     }
 
     pub(in crate::presentation) fn primary(self) -> Rect {
+        if self.primary_only {
+            return self.bounds;
+        }
         self.band(self.upper().bottom(), self.body().bottom())
     }
 

@@ -156,3 +156,70 @@ fn an_inactive_solo_channel_does_not_silence_the_rack() -> Result<(), &'static s
     assert!(bass_peak > 0.01);
     Ok(())
 }
+
+#[test]
+fn rack_inserts_follow_explicit_targets_and_keep_their_delay_history() -> Result<(), &'static str> {
+    use super::effects::{EffectLayout, Id, Insert, Target};
+    use crate::effects::{Kind, Settings};
+
+    let rate = SampleRate::new(48_000)?;
+    for target in [Target::Channel(2), Target::Master] {
+        let mut wet = jam(rate)?;
+        let mut dry = jam(rate)?;
+        // The insert is before the fader, which starts with a short pan ramp.
+        for _ in 0..512 {
+            wet.next_frame();
+            dry.next_frame();
+        }
+        let delay = Insert {
+            id: Id::Rack(10),
+            target,
+            powered: true,
+            settings: Settings {
+                kind: Kind::Delay,
+                knobs: [0.0, 0.0, 0.0, 1.0],
+            },
+        };
+        let bypassed_reverb = Insert {
+            id: Id::Rack(11),
+            target: Target::Channel(1),
+            powered: false,
+            settings: Settings::new(Kind::Reverb),
+        };
+        wet.replace_effects(EffectLayout::prepare(&[delay], &[], rate));
+        let mut source = Vec::new();
+        for frame in 0_usize..2_000 {
+            if frame == 350 {
+                wet.replace_effects(EffectLayout::prepare(
+                    &[delay, bypassed_reverb],
+                    &[delay],
+                    rate,
+                ));
+            }
+            source.push(dry.next_frame());
+            let delayed = frame
+                .checked_sub(480)
+                .map_or([0.0; 2], |index| source[index]);
+            let left = if target == Target::Master {
+                delayed[0]
+            } else {
+                source[frame][0]
+            };
+            let [wet_left, wet_right] = wet.next_frame();
+            assert!(
+                (wet_left - left).abs() < 1.0e-11,
+                "{target:?} left at frame {frame}"
+            );
+            assert!(
+                (wet_right - delayed[1]).abs() < 1.0e-11,
+                "{target:?} right at frame {frame}"
+            );
+        }
+        assert!(
+            source
+                .iter()
+                .any(|frame| frame[0].abs() > 0.01 && frame[1].abs() > 0.01)
+        );
+    }
+    Ok(())
+}

@@ -223,3 +223,108 @@ fn fast_sine_attack_and_release_have_no_sharp_gain_edges() -> Result<()> {
     }
     Ok(())
 }
+
+fn effect_chain(effects: &[(&str, [f32; 4])]) -> Result<Vec<u8>> {
+    let mut document: Value = serde_json::from_slice(STARTER)?;
+    let modules = document["modules"]
+        .as_array_mut()
+        .context("Missing modules")?;
+    let master = modules
+        .iter()
+        .position(|node| node["preview"]["type"] == "master")
+        .context("Missing master output")?;
+    let first = modules.len();
+    for &(kind, knobs) in effects {
+        modules.push(json!({
+            "title": kind,
+            "position": [0, 0],
+            "preview": { "type": "stereo_effect", "settings": { "kind": kind, "knobs": knobs } }
+        }));
+    }
+    let routes = document["cables"]
+        .as_array_mut()
+        .context("Missing cables")?;
+    let output = routes
+        .iter_mut()
+        .find(|route| route["target"]["node"] == master)
+        .context("Missing stereo output connection")?;
+    output["target"]["node"] = first.into();
+    for (index, _) in effects.iter().enumerate() {
+        let node = first + index;
+        routes.push(json!({
+            "source": {"node": node, "port": 0},
+            "target": {
+                "node": if index + 1 == effects.len() { master } else { node + 1 },
+                "port": 0
+            },
+            "description": "",
+            "amount": null
+        }));
+    }
+    Ok(serde_json::to_vec(&document)?)
+}
+
+#[test]
+fn a_wet_stereo_delay_repeats_the_instrument_output_at_its_authored_time() -> Result<()> {
+    let original = Instrument::from_json(STARTER)?;
+    let effected = Instrument::from_json(&effect_chain(&[("delay", [0.0, 0.0, 0.0, 1.0])])?)?;
+    let mut dry = original.prepare(SAMPLE_RATE)?;
+    let mut wet = effected.prepare(SAMPLE_RATE)?;
+    dry.play_notes(&CHORD, 0.0, 0.0)?;
+    wet.play_notes(&CHORD, 0.0, 0.0)?;
+    let source: Vec<_> = (0..2_000).map(|_| dry.render_frame()).collect();
+    assert!(source.iter().any(|frame| frame[0].abs() > 0.01));
+
+    for i in 0_usize..2_000 {
+        let expected = i
+            .checked_sub(480)
+            .map_or([0.0; 2], |position| source[position]);
+        for (sample, target) in wet.render_frame().into_iter().zip(expected) {
+            assert!(
+                (sample - target).abs() < 1.0e-11,
+                "Unexpected delay sample at frame {i}"
+            );
+        }
+    }
+    wet.stop()?;
+    for _ in 0..960 {
+        assert!(
+            wet.render_frame()
+                .iter()
+                .all(|sample| sample.abs() < f64::EPSILON)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_reverb_in_series_with_delay_creates_a_stereo_tail() -> Result<()> {
+    let bytes = effect_chain(&[
+        ("delay", [0.0, 0.0, 0.0, 1.0]),
+        ("reverb", [0.24, 0.0, 0.45, 1.0]),
+    ])?;
+    let instrument = Instrument::from_json(&bytes)?;
+    let mut player = instrument.prepare(SAMPLE_RATE)?;
+    player.note_on(60)?;
+    for _ in 0..480 {
+        assert!(
+            player
+                .render_frame()
+                .iter()
+                .all(|sample| sample.abs() < f64::EPSILON)
+        );
+    }
+    player.note_off(60)?;
+    let mut energy = 0.0;
+    let mut stereo_difference = 0.0;
+    for _ in 0..24_000 {
+        let [left, right] = player.render_frame();
+        assert!(left.is_finite() && right.is_finite());
+        energy += left.abs() + right.abs();
+        stereo_difference += (left - right).abs();
+    }
+    assert!(energy > 1.0);
+    assert!(stereo_difference > 0.1);
+    assert!(Instrument::from_json(&effect_chain(&[("reverb", [0.0, 0.0, 2.0, 0.0])])?).is_err());
+    Ok(())
+}

@@ -17,7 +17,11 @@ use crate::{
     generator::SampleRate,
     playback::{
         Command, Edge,
-        rack::{NoteSource, RackLayout, RackPlayback, mix::ChannelMix},
+        rack::{
+            NoteSource, RackLayout, RackPlayback,
+            effects::{EffectLayout, Insert},
+            mix::ChannelMix,
+        },
     },
 };
 
@@ -32,6 +36,8 @@ const CONTROL_CAPACITY: usize = 256;
 )]
 pub(crate) enum RackMessage {
     Slots(RackLayout),
+    Effects(EffectLayout),
+    EffectControls(Insert),
     Configure(usize, Command),
     ChannelMix(usize, ChannelMix),
     MasterLevel(f64),
@@ -46,9 +52,14 @@ pub(crate) enum RackMessage {
     },
 }
 
+enum Retired {
+    Slots(RackLayout),
+    Effects(EffectLayout),
+}
+
 pub(crate) struct AudioControls {
     input: rtrb::Producer<RackMessage>,
-    retired: rtrb::Consumer<RackLayout>,
+    retired: rtrb::Consumer<Retired>,
     state: Arc<StreamState>,
     #[cfg(target_os = "linux")]
     pub(crate) midi: Option<MidiOutput>,
@@ -63,7 +74,12 @@ impl AudioControls {
     }
 
     pub(crate) fn reclaim(&mut self) {
-        while self.retired.pop().is_ok() {}
+        while let Ok(retired) = self.retired.pop() {
+            match retired {
+                Retired::Slots(slots) => drop(slots),
+                Retired::Effects(effects) => drop(effects),
+            }
+        }
     }
 
     pub(crate) fn input_frame(&self) -> u64 {
@@ -151,7 +167,7 @@ impl MidiReader {
 
 struct ControlReader {
     input: rtrb::Consumer<RackMessage>,
-    retired: rtrb::Producer<RackLayout>,
+    retired: rtrb::Producer<Retired>,
     pending: Option<RackMessage>,
     next_note: u64,
     #[cfg(target_os = "linux")]
@@ -159,6 +175,13 @@ struct ControlReader {
 }
 
 impl ControlReader {
+    fn retire(&mut self, retired: Retired) {
+        // This is the sole producer and capacity was checked above.
+        if self.retired.push(retired).is_err() {
+            unreachable!("The rack retirement queue has capacity");
+        }
+    }
+
     fn apply_pending(&mut self, rack: &mut RackPlayback, frame: u64, budget: &mut usize) {
         while *budget != 0 {
             let Some(message) = self.pending.take().or_else(|| self.input.pop().ok()) else {
@@ -169,17 +192,15 @@ impl ControlReader {
                     self.pending = Some(message);
                     break;
                 }
-                RackMessage::Slots(_) if self.retired.is_full() => {
+                RackMessage::Slots(_) | RackMessage::Effects(_) if self.retired.is_full() => {
                     self.pending = Some(message);
                     break;
                 }
-                RackMessage::Slots(slots) => {
-                    let retired = rack.replace_slots(slots);
-                    // This is the sole producer and capacity was checked above.
-                    if self.retired.push(retired).is_err() {
-                        unreachable!("The rack retirement queue has capacity");
-                    }
+                RackMessage::Slots(slots) => self.retire(Retired::Slots(rack.replace_slots(slots))),
+                RackMessage::Effects(effects) => {
+                    self.retire(Retired::Effects(rack.replace_effects(effects)));
                 }
+                RackMessage::EffectControls(insert) => rack.set_effect(insert),
                 RackMessage::Configure(id, control) => rack.configure(id, &control),
                 RackMessage::ChannelMix(id, mix) => rack.set_channel_mix(id, mix),
                 RackMessage::MasterLevel(level) => rack.set_master_level(level),

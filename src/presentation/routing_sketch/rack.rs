@@ -1,4 +1,5 @@
 mod device_panel;
+mod effects;
 mod factory_patches;
 #[cfg(target_os = "linux")]
 mod midi;
@@ -27,11 +28,16 @@ use super::{
 };
 use crate::{
     application::PlaybackRequest,
+    effects::Kind as EffectKind,
     generator::Note,
     instrument::Prepared,
     playback::{
         Edge,
-        rack::{DRAFT_DEVICE, DeviceFrame, InputFrame, NoteSource, mix::ChannelMix},
+        rack::{
+            DRAFT_DEVICE, DeviceFrame, InputFrame, NoteSource,
+            effects::{Id as EffectId, Insert, Target},
+            mix::ChannelMix,
+        },
     },
     presentation::{components::button, keyboard::ComputerKeys, midi_learn, theme::Finish},
 };
@@ -205,6 +211,24 @@ impl Rack {
                 false,
             ));
         }
+        ui.menu_button("Add Effect", |ui| {
+            for kind in [EffectKind::Delay, EffectKind::Reverb] {
+                if ui.button(super::effect_panel::title(kind)).clicked() {
+                    let target = self
+                        .session
+                        .selected_device()
+                        .filter(|slot| {
+                            self.performance
+                                .entry(slot.id)
+                                .or_default()
+                                .has_audio_output(&slot.diagram.graph, slot.routes)
+                        })
+                        .map(|slot| Target::Channel(slot.id));
+                    self.reveal_device = Some(self.session.add_effect(kind, target));
+                    ui.close();
+                }
+            }
+        });
         ui.menu_button("Examples", |ui| {
             type Example = (&'static str, fn() -> Diagram);
             let examples: [Example; 10] = [
@@ -501,6 +525,13 @@ impl Rack {
             if target == Some(device.id) && matches!(request, Some(PlaybackRequest::Live(..))) {
                 frame.keyboard = Some(device.id);
             }
+            if request.is_some() {
+                append_instrument_effects(
+                    &mut frame,
+                    device.id,
+                    performance.prepared(&device.diagram.graph),
+                );
+            }
             frame.devices.push(DeviceFrame {
                 id: device.id,
                 mix: device.mix,
@@ -509,11 +540,15 @@ impl Rack {
             });
         }
         if let Some(editor) = &self.session.editor {
-            let request = self
-                .performance
-                .entry(DRAFT_DEVICE)
-                .or_default()
-                .request(&editor.diagram);
+            let performance = self.performance.entry(DRAFT_DEVICE).or_default();
+            let request = performance.request(&editor.diagram);
+            if request.is_some() {
+                append_instrument_effects(
+                    &mut frame,
+                    DRAFT_DEVICE,
+                    performance.prepared(&editor.diagram.graph),
+                );
+            }
             if matches!(request, Some(PlaybackRequest::Live(..))) {
                 frame.keyboard = Some(DRAFT_DEVICE);
             }
@@ -524,6 +559,16 @@ impl Rack {
                 request,
             });
         }
+        frame
+            .inserts
+            .extend(self.session.effects.iter().filter_map(|effect| {
+                Some(Insert {
+                    id: EffectId::Rack(effect.id),
+                    target: effect.target?,
+                    powered: effect.powered,
+                    settings: effect.settings,
+                })
+            }));
         #[cfg(target_os = "linux")]
         {
             frame.midi_target = match self.session.midi.destination {
@@ -591,12 +636,29 @@ impl Rack {
     }
 
     fn show_rack(&mut self, ui: &mut egui::Ui, finish: Finish, playhead: Option<(usize, u8)>) {
-        if self.session.devices.is_empty() {
+        if self.session.devices.is_empty() && self.session.effects.is_empty() {
             ui.label("The rack is empty");
-            ui.menu_button("Add Instrument", |ui| self.rack_menu(ui));
+            ui.menu_button("Add Device", |ui| self.rack_menu(ui));
             return;
         }
         let (targets, has_sequence) = self.rack_playback_targets();
+        let audio_channels: Vec<_> = self
+            .session
+            .devices
+            .iter()
+            .filter(|slot| {
+                self.performance
+                    .entry(slot.id)
+                    .or_default()
+                    .has_audio_output(&slot.diagram.graph, slot.routes)
+            })
+            .map(|slot| {
+                (
+                    slot.id,
+                    self.session.instruments[slot.instrument].label().to_owned(),
+                )
+            })
+            .collect();
         if !has_sequence
             && self.session.devices.iter().any(|device| {
                 self.session.instruments[device.instrument]
@@ -624,59 +686,29 @@ impl Rack {
             .auto_shrink([false, false])
             .show(&mut rack_ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let mut headers = Vec::with_capacity(self.session.devices.len());
-                for (index, device) in self.session.devices.iter_mut().enumerate() {
-                    let instrument = &self.session.instruments[device.instrument];
-                    ui.push_id(device.id, |ui| {
-                        let label = instrument.label().to_owned();
-                        let frame = RackFrame::new(finish, instrument.diagram.appearance.color);
-                        let performance = self.performance.entry(device.id).or_default();
-                        let keyboard_selected = matches!(
-                            performance.prepared(&device.diagram.graph),
-                            Prepared::Keyboard(_)
-                        )
-                        .then_some(self.session.selected == Some(device.id));
-                        let patch = device.patch.clone();
-                        let state = HeaderState {
-                            id: device.id,
-                            powered: device.powered,
-                            keyboard_selected,
-                            patches: patch_strip::Strip {
-                                patch: patch.as_ref(),
-                                definition: &instrument.diagram,
-                                library: &self.session.patch_library,
-                                rename: &mut self.patch_rename,
-                            },
-                            theme: finish.device(),
-                        };
-                        let header = device_panel::show(
-                            ui,
-                            &label,
-                            state,
-                            &frame,
-                            self.collapsed_devices.contains(&device.id),
-                            |ui| {
-                                show_device_contents(
-                                    ui,
-                                    performance,
-                                    device,
-                                    &targets,
-                                    finish,
-                                    playhead,
-                                );
-                            },
-                        );
-                        headers.push((device.id, header.response.rect));
-                        if reveal_device == Some(device.id) {
-                            header.response.scroll_to_me(Some(egui::Align::Min));
-                        }
-                        if let Some(event) = header.inner {
-                            action = Some((index, event));
-                        }
-                    });
-                    ui.add_space(rack_panel::GAP);
-                }
-                reorder::show_drop_target(ui, &headers, ui.cursor().top(), finish.device().accent)
+                let headers = self.show_instruments(
+                    ui,
+                    finish,
+                    playhead,
+                    &targets,
+                    reveal_device,
+                    &mut action,
+                );
+                let dropped = reorder::show_drop_target(
+                    ui,
+                    &headers,
+                    ui.cursor().top(),
+                    finish.device().accent,
+                );
+                effects::show(
+                    ui,
+                    &mut self.session.effects,
+                    &mut self.collapsed_devices,
+                    &audio_channels,
+                    finish,
+                    reveal_device,
+                );
+                dropped
             })
             .inner;
         if let Some((id, slot)) = dropped
@@ -686,6 +718,63 @@ impl Rack {
         } else if let Some((index, action)) = action {
             self.apply_device_action(index, action);
         }
+    }
+
+    fn show_instruments(
+        &mut self,
+        ui: &mut egui::Ui,
+        finish: Finish,
+        playhead: Option<(usize, u8)>,
+        targets: &[(usize, String)],
+        reveal_device: Option<usize>,
+        action: &mut Option<(usize, DeviceAction)>,
+    ) -> Vec<(usize, egui::Rect)> {
+        let mut headers = Vec::with_capacity(self.session.devices.len());
+        for (index, device) in self.session.devices.iter_mut().enumerate() {
+            let instrument = &self.session.instruments[device.instrument];
+            ui.push_id(device.id, |ui| {
+                let label = instrument.label().to_owned();
+                let frame = RackFrame::new(finish, instrument.diagram.appearance.color);
+                let performance = self.performance.entry(device.id).or_default();
+                let keyboard_selected = matches!(
+                    performance.prepared(&device.diagram.graph),
+                    Prepared::Keyboard(_)
+                )
+                .then_some(self.session.selected == Some(device.id));
+                let patch = device.patch.clone();
+                let state = HeaderState {
+                    id: device.id,
+                    powered: device.powered,
+                    keyboard_selected,
+                    patches: patch_strip::Strip {
+                        patch: patch.as_ref(),
+                        definition: &instrument.diagram,
+                        library: &self.session.patch_library,
+                        rename: &mut self.patch_rename,
+                    },
+                    theme: finish.device(),
+                };
+                let header = device_panel::show(
+                    ui,
+                    &label,
+                    state,
+                    &frame,
+                    self.collapsed_devices.contains(&device.id),
+                    |ui| {
+                        show_device_contents(ui, performance, device, targets, finish, playhead);
+                    },
+                );
+                headers.push((device.id, header.response.rect));
+                if reveal_device == Some(device.id) {
+                    header.response.scroll_to_me(Some(egui::Align::Min));
+                }
+                if let Some(event) = header.inner {
+                    *action = Some((index, event));
+                }
+            });
+            ui.add_space(rack_panel::GAP);
+        }
+        headers
     }
 
     fn apply_device_action(&mut self, index: usize, action: DeviceAction) {
@@ -716,6 +805,20 @@ impl Rack {
             }
         }
     }
+}
+
+fn append_instrument_effects(frame: &mut InputFrame, device: usize, program: &Prepared) {
+    frame
+        .inserts
+        .extend(program.effects().iter().map(|effect| Insert {
+            id: EffectId::Module {
+                device,
+                node: effect.node,
+            },
+            target: Target::Channel(device),
+            settings: effect.settings,
+            powered: true,
+        }));
 }
 
 fn show_device_contents(

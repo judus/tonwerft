@@ -10,7 +10,11 @@ use crate::{
     generator::SampleRate,
     playback::{
         Command,
-        rack::{InputFrame, RackLayout, mix::ChannelMix},
+        rack::{
+            InputFrame, RackLayout,
+            effects::{EffectLayout, Insert},
+            mix::ChannelMix,
+        },
     },
     presentation::Workbench,
 };
@@ -125,6 +129,7 @@ struct RackControls {
     output: AudioControls,
     rate: SampleRate,
     devices: BTreeMap<usize, DeviceControl>,
+    inserts: Vec<Insert>,
     master_level: f64,
     keyboard: Option<usize>,
     #[cfg(target_os = "linux")]
@@ -137,6 +142,7 @@ impl RackControls {
             output,
             rate,
             devices: BTreeMap::new(),
+            inserts: Vec::new(),
             master_level: 1.0,
             keyboard: None,
             #[cfg(target_os = "linux")]
@@ -192,6 +198,7 @@ impl RackControls {
                 control.routes = device.routes;
             }
         }
+        self.submit_effects(frame.inserts)?;
         if self.master_level.to_bits() != frame.master_level.to_bits() {
             self.output
                 .send(RackMessage::MasterLevel(frame.master_level))?;
@@ -215,6 +222,33 @@ impl RackControls {
                 edge,
             })?;
         }
+        Ok(())
+    }
+
+    fn submit_effects(&mut self, inserts: Vec<Insert>) -> Result<(), &'static str> {
+        if self.inserts == inserts {
+            return Ok(());
+        }
+        for insert in &inserts {
+            insert.settings.validate()?;
+        }
+        let same_layout = self.inserts.len() == inserts.len()
+            && self
+                .inserts
+                .iter()
+                .zip(&inserts)
+                .all(|(&old, &next)| old.same_processor(next));
+        if same_layout {
+            for (&old, &next) in self.inserts.iter().zip(&inserts) {
+                if old != next {
+                    self.output.send(RackMessage::EffectControls(next))?;
+                }
+            }
+        } else {
+            let layout = EffectLayout::prepare(&inserts, &self.inserts, self.rate);
+            self.output.send(RackMessage::Effects(layout))?;
+        }
+        self.inserts = inserts;
         Ok(())
     }
 }

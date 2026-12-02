@@ -4,6 +4,7 @@ use anyhow::{Context, Result, ensure};
 
 use crate::{
     application::{Controller, PlaybackRequest},
+    effects::Processor,
     generator::{Note, SampleRate},
     instrument::{InstrumentGraph, ModuleSettings, Prepared, document::InstrumentFile},
     performance::Wheels,
@@ -45,7 +46,13 @@ impl Instrument {
             _ => {}
         }
         let controller = Controller::new(Playback::new(rate), rate).map_err(anyhow::Error::msg)?;
+        let effects = prepared
+            .effects()
+            .iter()
+            .map(|effect| Processor::new(effect.settings, rate, true))
+            .collect();
         let mut player = InstrumentPlayer {
+            effects,
             instrument: self,
             prepared,
             controller,
@@ -61,6 +68,7 @@ impl Instrument {
 pub struct InstrumentPlayer<'a> {
     instrument: &'a Instrument,
     prepared: Prepared,
+    effects: Vec<Processor>,
     controller: Controller<Playback>,
 }
 
@@ -164,7 +172,11 @@ impl InstrumentPlayer<'_> {
     ///
     /// Returns an error if the stop command cannot be applied.
     pub fn stop(&mut self) -> Result<()> {
-        self.controller.silence().map_err(anyhow::Error::msg)
+        self.controller.silence().map_err(anyhow::Error::msg)?;
+        for effect in &mut self.effects {
+            effect.reset();
+        }
+        Ok(())
     }
 
     /// Return the current zero-based step while the sequencer is playing.
@@ -175,6 +187,9 @@ impl InstrumentPlayer<'_> {
 
     /// Render the next left and right sample pair.
     pub fn render_frame(&mut self) -> [f64; 2] {
-        self.controller.render_frame()
+        let frame = self.controller.render_frame();
+        self.effects
+            .iter_mut()
+            .fold(frame, |input, effect| effect.next_frame(input))
     }
 }
