@@ -34,6 +34,7 @@ pub(super) fn show(ui: &mut egui::Ui, diagram: &mut Diagram, finish: Finish, edi
     }
     let width = ui.available_width();
     let faceplate = Faceplate::new(diagram, layout, width, ui.painter());
+    let finish = diagram.appearance.finish.unwrap_or(finish);
     let device = finish.device();
     let (panel, painter) = ui.allocate_painter(egui::vec2(width, faceplate.height), Sense::hover());
     painter.rect_filled(panel.rect, 0, rack_panel::instrument_tray(finish));
@@ -141,7 +142,11 @@ impl Faceplate {
                     continue;
                 }
                 let slots = PanelSlots::new(bounds);
-                let module_theme = device.tinted(diagram.module_color(control.module));
+                let appearance = diagram.node(control.module).appearance;
+                let module_theme = appearance
+                    .finish
+                    .map_or(*device, |finish| *finish.device())
+                    .tinted(diagram.module_color(control.module));
                 slots.paint(
                     painter,
                     &module_theme,

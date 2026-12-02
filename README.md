@@ -58,7 +58,12 @@ Use **Save Patch As…** in the instrument menu to save the current sound to the
 user library. **Save Patch** updates a writable patch. Each rack slot can play a
 different patch of the same instrument.
 
-Factory patches ship with MadSynth as read-only assets. User patches live
+2-XM, the PRO-800-inspired synth, and Syncussion each ship with a small
+read-only factory bank. Their default finishes are Flight Deck, Lab Terminal,
+and Field Unit. Change **Finish** in the instrument or module inspector to
+pick a palette or inherit its parent’s appearance.
+
+User patches live
 under `madsynth/patches/<instrument-id>/` in the user data directory. On Linux,
 that directory is `$XDG_DATA_HOME` or `~/.local/share`. Renaming or moving
 an instrument preserves its library. **Open Patch File…** and **Export Patch

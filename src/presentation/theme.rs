@@ -81,13 +81,7 @@ pub(crate) fn configure(ctx: &egui::Context) {
     ctx.set_global_style(style);
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum Finish {
-    #[default]
-    FlightDeck,
-    FieldUnit,
-    LabTerminal,
-}
+pub(super) use crate::instrument::document::Finish;
 
 impl Finish {
     pub(super) const ALL: [Self; 3] = [Self::FlightDeck, Self::FieldUnit, Self::LabTerminal];

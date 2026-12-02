@@ -1,0 +1,625 @@
+{
+  "format": "madsynth.patch",
+  "instrument": "660252e4-c2a5-0953-94d2-af1f654d5d4f",
+  "settings": {
+    "cables": [
+      {
+        "amount": null,
+        "source": {
+          "node": 0,
+          "port": 0
+        },
+        "target": {
+          "node": 1,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 2,
+          "port": 0
+        },
+        "target": {
+          "node": 3,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 3,
+          "port": 0
+        },
+        "target": {
+          "node": 4,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 0,
+          "port": 3
+        },
+        "target": {
+          "node": 5,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 8,
+          "port": 0
+        },
+        "target": {
+          "node": 7,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 0,
+          "port": 0
+        },
+        "target": {
+          "node": 14,
+          "port": 2
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 0,
+          "port": 1
+        },
+        "target": {
+          "node": 13,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 0,
+          "port": 1
+        },
+        "target": {
+          "node": 15,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 1,
+          "port": 0
+        },
+        "target": {
+          "node": 10,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 1,
+          "port": 0
+        },
+        "target": {
+          "node": 9,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 9,
+          "port": 1
+        },
+        "target": {
+          "node": 10,
+          "port": 4
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 10,
+          "port": 0
+        },
+        "target": {
+          "node": 12,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 9,
+          "port": 0
+        },
+        "target": {
+          "node": 12,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 11,
+          "port": 0
+        },
+        "target": {
+          "node": 12,
+          "port": 2
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 12,
+          "port": 0
+        },
+        "target": {
+          "node": 14,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 14,
+          "port": 0
+        },
+        "target": {
+          "node": 16,
+          "port": 0
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 15,
+          "port": 0
+        },
+        "target": {
+          "node": 16,
+          "port": 1
+        }
+      },
+      {
+        "amount": null,
+        "source": {
+          "node": 16,
+          "port": 0
+        },
+        "target": {
+          "node": 17,
+          "port": 0
+        }
+      },
+      {
+        "amount": 2.0,
+        "source": {
+          "node": 0,
+          "port": 2
+        },
+        "target": {
+          "node": 10,
+          "port": 2
+        }
+      },
+      {
+        "amount": 3.0,
+        "source": {
+          "node": 4,
+          "port": 0
+        },
+        "target": {
+          "node": 10,
+          "port": 2
+        }
+      },
+      {
+        "amount": 0.75,
+        "source": {
+          "node": 6,
+          "port": 0
+        },
+        "target": {
+          "node": 10,
+          "port": 2
+        }
+      },
+      {
+        "amount": 24.0,
+        "source": {
+          "node": 3,
+          "port": 1
+        },
+        "target": {
+          "node": 10,
+          "port": 3
+        }
+      },
+      {
+        "amount": 2.0,
+        "source": {
+          "node": 0,
+          "port": 2
+        },
+        "target": {
+          "node": 9,
+          "port": 2
+        }
+      },
+      {
+        "amount": 3.0,
+        "source": {
+          "node": 4,
+          "port": 1
+        },
+        "target": {
+          "node": 9,
+          "port": 2
+        }
+      },
+      {
+        "amount": 0.75,
+        "source": {
+          "node": 6,
+          "port": 0
+        },
+        "target": {
+          "node": 9,
+          "port": 2
+        }
+      },
+      {
+        "amount": 24.0,
+        "source": {
+          "node": 3,
+          "port": 1
+        },
+        "target": {
+          "node": 9,
+          "port": 3
+        }
+      },
+      {
+        "amount": 0.699999988079071,
+        "source": {
+          "node": 5,
+          "port": 0
+        },
+        "target": {
+          "node": 2,
+          "port": 1
+        }
+      },
+      {
+        "amount": 1.0,
+        "source": {
+          "node": 5,
+          "port": 1
+        },
+        "target": {
+          "node": 6,
+          "port": 1
+        }
+      },
+      {
+        "amount": 0.75,
+        "source": {
+          "node": 4,
+          "port": 2
+        },
+        "target": {
+          "node": 16,
+          "port": 2
+        }
+      },
+      {
+        "amount": 1.5,
+        "source": {
+          "node": 13,
+          "port": 0
+        },
+        "target": {
+          "node": 14,
+          "port": 1
+        }
+      },
+      {
+        "amount": 2.0,
+        "source": {
+          "node": 3,
+          "port": 2
+        },
+        "target": {
+          "node": 14,
+          "port": 1
+        }
+      },
+      {
+        "amount": 0.6499999761581421,
+        "source": {
+          "node": 13,
+          "port": 0
+        },
+        "target": {
+          "node": 8,
+          "port": 0
+        }
+      },
+      {
+        "amount": 0.4000000059604645,
+        "source": {
+          "node": 9,
+          "port": 2
+        },
+        "target": {
+          "node": 8,
+          "port": 0
+        }
+      },
+      {
+        "amount": 6.0,
+        "source": {
+          "node": 7,
+          "port": 0
+        },
+        "target": {
+          "node": 10,
+          "port": 2
+        }
+      },
+      {
+        "amount": 1.5,
+        "source": {
+          "node": 7,
+          "port": 1
+        },
+        "target": {
+          "node": 14,
+          "port": 1
+        }
+      }
+    ],
+    "keyboard": {
+      "detune": 12,
+      "mode": "stack",
+      "pad_notes": [
+        36,
+        38
+      ],
+      "priority": "latest",
+      "split_at": 60,
+      "spread": false,
+      "unison": false
+    },
+    "modules": [
+      {
+        "node": "Keyboard",
+        "settings": {
+          "type": "keyboard"
+        }
+      },
+      {
+        "node": "Keyboard tuning",
+        "settings": {
+          "settings": {
+            "cents": 0.0,
+            "glide_ms": 0.0
+          },
+          "type": "note_to_pitch"
+        }
+      },
+      {
+        "node": "LFO",
+        "settings": {
+          "settings": {
+            "depth": 0.49,
+            "phase": 0.0,
+            "rate": 0.4,
+            "shape": "triangle",
+            "shared": true,
+            "wide_rate": false
+          },
+          "type": "lfo"
+        }
+      },
+      {
+        "node": "LFO routes",
+        "settings": {
+          "settings": [
+            false,
+            true,
+            false
+          ],
+          "type": "routing_switch"
+        }
+      },
+      {
+        "node": "LFO targets",
+        "settings": {
+          "settings": [
+            true,
+            true,
+            false
+          ],
+          "type": "routing_switch"
+        }
+      },
+      {
+        "node": "Wheel targets",
+        "settings": {
+          "settings": [
+            true,
+            false,
+            false
+          ],
+          "type": "routing_switch"
+        }
+      },
+      {
+        "node": "Vibrato",
+        "settings": {
+          "settings": {
+            "depth": 0.49,
+            "phase": 0.0,
+            "rate": 0.4,
+            "shape": "sine",
+            "shared": true,
+            "wide_rate": false
+          },
+          "type": "lfo"
+        }
+      },
+      {
+        "node": "Poly-Mod",
+        "settings": {
+          "settings": [
+            false,
+            false,
+            false
+          ],
+          "type": "routing_switch"
+        }
+      },
+      {
+        "node": "Poly-Mod source mix",
+        "settings": {
+          "type": "control_mixer"
+        }
+      },
+      {
+        "node": "Oscillator B",
+        "settings": {
+          "settings": {
+            "detune": 5.0,
+            "level": 0.82,
+            "phase": 0.5,
+            "pitch": 0.6712113618850708,
+            "pulse_mix": 0.5,
+            "pulse_width": 0.28,
+            "shape": {
+              "combined": {
+                "pulse": true,
+                "saw": false,
+                "triangle": false
+              }
+            },
+            "sync_enabled": true,
+            "transpose": 0
+          },
+          "type": "oscillator"
+        }
+      },
+      {
+        "node": "Oscillator A",
+        "settings": {
+          "settings": {
+            "detune": 0.0,
+            "level": 0.82,
+            "phase": 0.5,
+            "pitch": 0.6712113618850708,
+            "pulse_mix": 0.5,
+            "pulse_width": 0.28,
+            "shape": {
+              "combined": {
+                "pulse": true,
+                "saw": false,
+                "triangle": false
+              }
+            },
+            "sync_enabled": false,
+            "transpose": 0
+          },
+          "type": "oscillator"
+        }
+      },
+      {
+        "node": "White noise",
+        "settings": {
+          "type": "noise"
+        }
+      },
+      {
+        "node": "Oscillator and noise levels",
+        "settings": {
+          "settings": [
+            0.800000011920929,
+            0.7799999713897705,
+            0.0
+          ],
+          "type": "mono_mixer"
+        }
+      },
+      {
+        "node": "Filter envelope",
+        "settings": {
+          "settings": {
+            "attack": 0.67,
+            "curve": "exponential",
+            "decay": 0.7,
+            "fast": false,
+            "one_shot": false,
+            "release": 0.74,
+            "sustain": 0.74
+          },
+          "type": "envelope"
+        }
+      },
+      {
+        "node": "Low-pass filter",
+        "settings": {
+          "settings": {
+            "cutoff": 0.61,
+            "low_high": 0.0,
+            "resonance": 0.12,
+            "response": "resonant_low_pass24",
+            "tracking": "half"
+          },
+          "type": "filter"
+        }
+      },
+      {
+        "node": "Amp envelope",
+        "settings": {
+          "settings": {
+            "attack": 0.36000001430511475,
+            "curve": "exponential",
+            "decay": 0.6482723951339722,
+            "fast": false,
+            "one_shot": false,
+            "release": 0.550000011920929,
+            "sustain": 0.7200000286102295
+          },
+          "type": "envelope"
+        }
+      },
+      {
+        "node": "Amplifier",
+        "settings": {
+          "settings": {
+            "level": 0.8700000047683716,
+            "pan": 0.5
+          },
+          "type": "level_pan"
+        }
+      },
+      {
+        "node": "Master output",
+        "settings": {
+          "type": "master"
+        }
+      }
+    ],
+    "voices": 8
+  },
+  "version": 2
+}

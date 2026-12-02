@@ -14,13 +14,14 @@ pub(super) fn show(
     default_name: &str,
     finish: theme::Finish,
 ) {
+    let finish = diagram.appearance.finish.unwrap_or(finish);
     let [red, green, blue, _] = finish.device().plate[0].to_array();
     let default_color = [red, green, blue];
     let side = ui.available_width() >= 860.0 || ui.available_height() < 320.0;
     let panel = if side {
         egui::Panel::right("instrument-inspector").exact_size(248.0)
     } else {
-        egui::Panel::top("instrument-inspector-compact").exact_size(136.0)
+        egui::Panel::top("instrument-inspector-compact").exact_size(164.0)
     };
     panel
         .resizable(false)
@@ -161,6 +162,18 @@ fn fields(
         appearance.label = (!value.trim().is_empty()).then_some(value);
     }
 
+    ui.horizontal(|ui| {
+        ui.label("Finish");
+        let selected = appearance.finish.map_or("Inherit", theme::Finish::label);
+        egui::ComboBox::from_id_salt("surface-finish")
+            .selected_text(selected)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut appearance.finish, None, "Inherit");
+                for finish in theme::Finish::ALL {
+                    ui.selectable_value(&mut appearance.finish, Some(finish), finish.label());
+                }
+            });
+    });
     ui.horizontal(|ui| {
         ui.label("Color");
         let mut color = appearance.color.unwrap_or(inherited_color);

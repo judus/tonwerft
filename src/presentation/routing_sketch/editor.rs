@@ -52,6 +52,7 @@ impl Editor {
             egui::vec2(ui.available_width(), TOOLBAR_HEIGHT),
             egui::Sense::hover(),
         );
+        let finish = self.diagram.appearance.finish.unwrap_or(finish);
         let paint = finish.device().tinted(self.diagram.appearance.color).plate[0];
         panel_material::paint_header(&painter, bar.rect, paint);
         let mut controls = ui.new_child(
@@ -107,6 +108,7 @@ impl Editor {
         self.history_shortcuts(ui);
         let before = self.diagram.clone();
         editor_inspector::show(ui, &mut self.diagram, default_name, finish);
+        let finish = self.diagram.appearance.finish.unwrap_or(finish);
         if self.front_panel {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 instrument_view::show(ui, &mut self.diagram, finish, true);

@@ -383,10 +383,11 @@ fn factory_and_user_references_restore_from_their_own_stores() -> Result<()> {
     session.add(0);
     session.patch_library = Library::at(&user_root);
     let entries = session.patch_library.entries(&session.devices[0].diagram)?;
-    let [factory] = entries.as_slice() else {
-        anyhow::bail!("Expected the bundled 2-XM patch");
-    };
-    assert_eq!(factory.name, "Warm Pad");
+    assert_eq!(entries.len(), 3);
+    let factory = entries
+        .iter()
+        .find(|entry| entry.name == "Warm Pad")
+        .context("Expected the bundled Warm Pad patch")?;
     session.load_patch_source(0, factory.source.clone())?;
     assert!(session.update_patch(0).is_err());
     assert!(
@@ -454,21 +455,42 @@ fn factory_and_user_references_restore_from_their_own_stores() -> Result<()> {
             source: user.source
         }),
     );
+    Ok(())
+}
+
+#[test]
+fn each_factory_bank_renders_three_playable_patches() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let library = Library::at(directory.path());
     for (definition, expected) in [
+        (examples::xm_stack(), "Warm Pad"),
         (examples::pro_800(), "Soft Brass"),
         (examples::syncussion(), "Deep Kick"),
     ] {
-        let entries = restored.patch_library.entries(&definition)?;
-        let [patch] = entries.as_slice() else {
-            anyhow::bail!("Missing factory patch {expected}");
-        };
-        assert_eq!(patch.name, expected);
-        let graph = restored
-            .patch_library
-            .load(patch.source.clone(), &definition)?
-            .0
-            .graph;
-        assert!(matches!(graph.prepare(), Prepared::Keyboard(_)));
+        let entries = library.entries(&definition)?;
+        let factory: Vec<_> = entries
+            .into_iter()
+            .filter(|entry| matches!(entry.source, Source::Factory { .. }))
+            .collect();
+        assert_eq!(factory.len(), 3);
+        assert!(factory.iter().any(|entry| entry.name == expected));
+        for patch in factory {
+            let (diagram, _) = library.load(patch.source.clone(), &definition)?;
+            let file = instrument_file::InstrumentFile::capture(&diagram)?;
+            let instrument = crate::Instrument::from_json(&serde_json::to_vec(&file)?)?;
+            let mut player = instrument.prepare(48_000)?;
+            let note = diagram
+                .graph
+                .keyboard
+                .active_pads()
+                .map_or(60, |pads| pads[0]);
+            player.note_on(note)?;
+            let peak = (0..24_000)
+                .flat_map(|_| player.render_frame())
+                .map(f64::abs)
+                .fold(0.0, f64::max);
+            assert!((0.0005..=1.0).contains(&peak), "{} peak {peak}", patch.name);
+        }
     }
     Ok(())
 }

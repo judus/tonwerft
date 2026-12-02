@@ -36,7 +36,17 @@ pub(crate) struct ModuleRecord {
     pub(crate) appearance: Appearance,
 }
 
-/// Presentation overrides. A missing color uses the parent surface's color.
+/// Curated surface finish stored with an instrument or module.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Finish {
+    #[default]
+    FlightDeck,
+    FieldUnit,
+    LabTerminal,
+}
+
+/// Presentation overrides. Missing values inherit the parent surface.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Appearance {
@@ -44,11 +54,13 @@ pub(crate) struct Appearance {
     pub(crate) label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) color: Option<[u8; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) finish: Option<Finish>,
 }
 
 impl Appearance {
     const fn is_default(&self) -> bool {
-        self.label.is_none() && self.color.is_none()
+        self.label.is_none() && self.color.is_none() && self.finish.is_none()
     }
 
     #[cfg(feature = "desktop")]

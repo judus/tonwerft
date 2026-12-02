@@ -22,6 +22,7 @@ pub(in crate::presentation::routing_sketch) fn pro_800() -> Diagram {
     };
 
     let mut diagram = Diagram::default();
+    diagram.appearance.finish = Some(crate::instrument::document::Finish::LabTerminal);
     let mut add = |kind, x, y, title: &str| {
         let node = diagram.add_module(kind, pos2(x, y));
         diagram.node_views[node].title = title.into();

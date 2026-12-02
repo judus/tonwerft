@@ -564,7 +564,8 @@ impl Canvas {
             ui.set_clip_rect(canvas_clip.intersect(bounds));
             let painter = &painter.with_clip_rect(bounds);
             let slots = self.faceplate(viewport, &node);
-            let device = &self.finish.device().tinted(diagram.module_color(index));
+            let finish = node.appearance.finish.unwrap_or(self.finish);
+            let device = &finish.device().tinted(diagram.module_color(index));
             Self::register_node(ui, index, &node, bounds, slots.header());
             self.node(painter, viewport, &node, device);
             if node.kind().has_controls() {

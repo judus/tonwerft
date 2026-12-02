@@ -14,6 +14,7 @@ use eframe::egui::pos2;
 
 pub(in crate::presentation::routing_sketch) fn syncussion() -> Diagram {
     let mut diagram = Diagram::default();
+    diagram.appearance.finish = Some(crate::instrument::document::Finish::FieldUnit);
     diagram.graph.keyboard.mode = KeyboardMode::Pads;
     let pads = diagram.add_module(ModuleKind::Keyboard, pos2(0.0, 450.0));
     diagram.node_views[pads].title = "Drum pads".into();

@@ -772,6 +772,7 @@ impl Rack {
             let instrument = &self.session.instruments[device.instrument];
             ui.push_id(device.id, |ui| {
                 let label = instrument.label().to_owned();
+                let finish = instrument.diagram.appearance.finish.unwrap_or(finish);
                 let frame = RackFrame::new(finish, instrument.diagram.appearance.color);
                 let performance = self.performance.entry(device.id).or_default();
                 let keyboard_selected = matches!(

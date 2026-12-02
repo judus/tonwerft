@@ -89,6 +89,7 @@ pub(super) fn xm_voice() -> Diagram {
 
 pub(super) fn xm_stack() -> Diagram {
     let mut diagram = Diagram::default();
+    diagram.appearance.finish = Some(crate::instrument::document::Finish::FlightDeck);
     let keyboard = diagram.add_module(ModuleKind::Keyboard, pos2(0.0, 1010.0));
     let layer_one = add_xm_layer(&mut diagram, keyboard, 0.0, "XM 1 · ", XmTone::Sweep);
     let layer_two = add_xm_layer(&mut diagram, keyboard, 1250.0, "XM 2 · ", XmTone::Warm);
