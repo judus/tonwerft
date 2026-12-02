@@ -3,7 +3,9 @@ use eframe::egui;
 use super::{
     canvas::{self, Canvas},
     canvas_geometry::{CableStyle, CanvasOptions},
-    editor_inspector, instrument_view,
+    editor_inspector,
+    graph_history::History,
+    instrument_view,
     model::{Diagram, ModuleKind},
     panel_layout::PanelLayout,
     rack_panel::{RackFrame, paint_title},
@@ -26,6 +28,7 @@ pub(super) struct Editor {
     pub(super) diagram: Diagram,
     canvas: Canvas,
     front_panel: bool,
+    history: History,
 }
 
 impl Editor {
@@ -101,6 +104,8 @@ impl Editor {
         default_name: &str,
         options: CanvasOptions,
     ) {
+        self.history_shortcuts(ui);
+        let before = self.diagram.clone();
         editor_inspector::show(ui, &mut self.diagram, default_name, finish);
         if self.front_panel {
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -111,12 +116,43 @@ impl Editor {
             self.canvas.options = options;
             self.canvas.show(ui, &mut self.diagram);
         }
+        let dragging = ui.input(|input| input.pointer.any_down());
+        self.history.record(before, &self.diagram, dragging);
+    }
+
+    fn history_shortcuts(&mut self, ui: &egui::Ui) {
+        if ui.ctx().egui_wants_keyboard_input() {
+            return;
+        }
+        let (undo, redo) = ui.input_mut(|input| {
+            let redo = input.consume_key(
+                egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                egui::Key::Z,
+            ) || input.consume_key(egui::Modifiers::COMMAND, egui::Key::Y);
+            let undo = !redo && input.consume_key(egui::Modifiers::COMMAND, egui::Key::Z);
+            (undo, redo)
+        });
+        self.apply_history(undo, redo);
+    }
+
+    fn apply_history(&mut self, undo: bool, redo: bool) {
+        if (undo && self.history.undo(&mut self.diagram))
+            || (redo && self.history.redo(&mut self.diagram))
+        {
+            self.canvas.replace_graph();
+        }
     }
 
     pub(super) fn edit_menu(&mut self, ui: &mut egui::Ui) {
+        let undo = ui.add_enabled(self.history.can_undo(), egui::Button::new("Undo"));
+        let redo = ui.add_enabled(self.history.can_redo(), egui::Button::new("Redo"));
+        self.apply_history(undo.clicked(), redo.clicked());
+        ui.separator();
         if self.front_panel {
             if ui.button("Auto-arrange Panel").clicked() {
+                let before = self.diagram.clone();
                 self.diagram.panel = Some(PanelLayout::generate(&self.diagram));
+                self.history.record(before, &self.diagram, false);
                 ui.close();
             }
         } else {

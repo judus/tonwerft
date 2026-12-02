@@ -121,7 +121,11 @@ impl Rack {
             }
             if ui.button("Save Rack…").clicked() {
                 ui.close();
-                self.save_rack();
+                self.save_rack(false);
+            }
+            if ui.button("Export Portable Rack…").clicked() {
+                ui.close();
+                self.save_rack(true);
             }
         }
     }
@@ -142,10 +146,20 @@ impl Rack {
         }
     }
 
-    fn save_rack(&mut self) {
+    fn save_rack(&mut self, portable: bool) {
+        let title = if portable {
+            "Export Portable MadSynth Rack"
+        } else {
+            "Save MadSynth Rack"
+        };
+        let name = if portable {
+            "Portable.madrack"
+        } else {
+            "Untitled.madrack"
+        };
         let Some(mut path) = rack_dialog()
-            .set_title("Save MadSynth Rack")
-            .set_file_name("Untitled.madrack")
+            .set_title(title)
+            .set_file_name(name)
             .save_file()
         else {
             return;
@@ -164,8 +178,13 @@ impl Rack {
                     .is_some_and(|extension| extension == "madrack"),
                 "Use the .madrack extension to save a rack"
             );
-            rack_file::save(&self.session, &path)?;
-            Ok(format!("Saved {}", path.display()))
+            if portable {
+                rack_file::export_portable(&self.session, &path)?;
+                Ok(format!("Exported portable rack to {}", path.display()))
+            } else {
+                rack_file::save(&self.session, &path)?;
+                Ok(format!("Saved {}", path.display()))
+            }
         })();
         self.report(result);
     }

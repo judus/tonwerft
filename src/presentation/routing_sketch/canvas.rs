@@ -63,6 +63,16 @@ impl Canvas {
         rect.center() + self.pan + (world - self.center) * self.zoom
     }
 
+    pub(super) fn replace_graph(&mut self) {
+        self.connections = Connections::default();
+        self.placement = None;
+        self.edit_menu = None;
+        self.marquee_origin = None;
+        self.node_drag_position = None;
+        self.node_order.clear();
+        self.focus = None;
+    }
+
     pub(super) fn begin_placement(&mut self, kind: ModuleKind) {
         self.connections = Connections::default();
         self.placement = Some(kind);

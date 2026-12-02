@@ -24,7 +24,7 @@ use super::{
     },
     patch_file,
     patch_library::{Library, PatchEntry, Source},
-    session::{Device, Instrument, Session, control_index},
+    session::{Device, Instrument, RackEffect, Session, control_index},
 };
 
 const FORMAT: &str = "madsynth.rack";
@@ -44,6 +44,8 @@ struct RackFile {
     effects: Vec<EffectRecord>,
     #[serde(default, skip_serializing_if = "Arrangement::is_default")]
     arrangement: Arrangement,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    keyboard: Option<usize>,
     master_level: f64,
     #[serde(default, skip_serializing_if = "Routing::is_empty")]
     midi: Routing,
@@ -97,8 +99,33 @@ enum EffectTarget {
     Master,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Storage {
+    Linked,
+    Portable,
+}
+
+impl EffectRecord {
+    fn capture(effect: &RackEffect, slots: &HashMap<usize, usize>) -> Result<Self> {
+        let target = match effect.target {
+            Some(Target::Channel(id)) => Some(EffectTarget::Channel(
+                *slots
+                    .get(&id)
+                    .context("Effect insert points to a missing rack channel")?,
+            )),
+            Some(Target::Master) => Some(EffectTarget::Master),
+            None => None,
+        };
+        Ok(Self {
+            settings: effect.settings.validate().map_err(anyhow::Error::msg)?,
+            powered: effect.powered,
+            target,
+        })
+    }
+}
+
 impl RackFile {
-    fn capture(session: &Session, directory: &Path) -> Result<Self> {
+    fn capture(session: &Session, directory: &Path, storage: Storage) -> Result<Self> {
         let mut instruments = Vec::new();
         let mut definitions = Vec::new();
         let mut indexes = HashMap::new();
@@ -120,7 +147,8 @@ impl RackFile {
                 Entry::Vacant(entry) => {
                     let index = instruments.len();
                     let instrument = &session.instruments[device.instrument];
-                    let (record, definition) = InstrumentRecord::capture(instrument, directory)?;
+                    let (record, definition) =
+                        InstrumentRecord::capture(instrument, directory, storage)?;
                     instruments.push(record);
                     definitions.push(definition);
                     *entry.insert(index)
@@ -143,10 +171,20 @@ impl RackFile {
                 &definitions[index],
                 directory,
                 &session.patch_library,
+                storage,
             )
             .with_context(|| format!("Could not save rack slot {}", devices.len() + 1))?;
             devices.push(record);
         }
+        let keyboard = session
+            .selected
+            .map(|id| {
+                slots
+                    .get(&id)
+                    .copied()
+                    .context("Keyboard target points to a missing rack instrument")
+            })
+            .transpose()?;
         session
             .midi
             .validate(|target| session.control_position(target).is_some())?;
@@ -161,22 +199,7 @@ impl RackFile {
         let effects = session
             .effects
             .iter()
-            .map(|effect| {
-                let target = match effect.target {
-                    Some(Target::Channel(id)) => Some(EffectTarget::Channel(
-                        *slots
-                            .get(&id)
-                            .context("Effect insert points to a missing rack channel")?,
-                    )),
-                    Some(Target::Master) => Some(EffectTarget::Master),
-                    None => None,
-                };
-                Ok(EffectRecord {
-                    settings: effect.settings.validate().map_err(anyhow::Error::msg)?,
-                    powered: effect.powered,
-                    target,
-                })
-            })
+            .map(|effect| EffectRecord::capture(effect, &slots))
             .collect::<Result<_>>()?;
         Ok(Self {
             format: FORMAT.into(),
@@ -185,6 +208,7 @@ impl RackFile {
             devices,
             effects,
             arrangement,
+            keyboard,
             master_level: session.master_level,
             midi,
         })
@@ -202,6 +226,10 @@ impl RackFile {
             .remap(|slot| (slot < self.devices.len()).then_some(slot))
             .map_err(anyhow::Error::msg)?;
         self.validate_devices()?;
+        ensure!(
+            self.keyboard.is_none_or(|slot| slot < self.devices.len()),
+            "Keyboard target points to a missing rack instrument"
+        );
         let mut paths = HashSet::new();
         let mut instruments = Vec::with_capacity(self.instruments.len());
         for record in self.instruments {
@@ -249,6 +277,9 @@ impl RackFile {
         let ids: Vec<_> = session.devices.iter().map(|device| device.id).collect();
         session.midi = self.midi.remap(|index| ids.get(index).copied())?;
         session.master_level = self.master_level;
+        if let Some(slot) = self.keyboard {
+            session.selected = Some(ids[slot]);
+        }
         session.arrangement = arrangement
             .remap(|index| ids.get(index).copied())
             .map_err(anyhow::Error::msg)?;
@@ -338,6 +369,10 @@ impl RackFile {
             self.devices.iter().all(|device| match self.version {
                 RACK_WITHOUT_PATCHES => device.patch.is_none() && device.settings.is_none(),
                 RACK_WITH_FILE_PATCHES => !matches!(device.patch, Some(PatchRecord::Source(_))),
+                4 | 5 => !matches!(
+                    device.patch,
+                    Some(PatchRecord::FilePath(_) | PatchRecord::Source(Source::Snapshot { .. }))
+                ),
                 _ => !matches!(device.patch, Some(PatchRecord::FilePath(_))),
             }),
             "Rack patch records do not match rack version {}",
@@ -355,8 +390,11 @@ impl DeviceRecord {
         definition: &Diagram,
         directory: &Path,
         library: &Library,
+        storage: Storage,
     ) -> Result<Self> {
-        let baseline = if let Some(entry) = &device.patch {
+        let baseline = if let Some(entry) = &device.patch
+            && storage == Storage::Linked
+        {
             library.load(entry.source.clone(), definition)?.0
         } else {
             definition.clone()
@@ -368,19 +406,29 @@ impl DeviceRecord {
             patch_file::apply(&values, definition)?;
             Some(values)
         };
+        let patch = device
+            .patch
+            .as_ref()
+            .map(|entry| {
+                let source = if storage == Storage::Portable {
+                    Source::snapshot(&entry.name)?
+                } else {
+                    match &entry.source {
+                        Source::File { path } => Source::File {
+                            path: document::relative_to(path, directory).to_owned(),
+                        },
+                        source => source.clone(),
+                    }
+                };
+                Ok::<_, anyhow::Error>(PatchRecord::Source(source))
+            })
+            .transpose()?;
         Ok(Self {
             instrument,
             powered: device.powered,
             mix: device.mix,
             routes: routes.iter().any(Option::is_some).then_some(routes),
-            patch: device.patch.as_ref().map(|entry| {
-                PatchRecord::Source(match &entry.source {
-                    Source::File { path } => Source::File {
-                        path: document::relative_to(path, directory).to_owned(),
-                    },
-                    source => source.clone(),
-                })
-            }),
+            patch,
             settings,
         })
     }
@@ -421,8 +469,14 @@ impl DeviceRecord {
 }
 
 impl InstrumentRecord {
-    fn capture(instrument: &Instrument, directory: &Path) -> Result<(Self, Diagram)> {
-        if let Some(path) = &instrument.path {
+    fn capture(
+        instrument: &Instrument,
+        directory: &Path,
+        storage: Storage,
+    ) -> Result<(Self, Diagram)> {
+        if storage == Storage::Linked
+            && let Some(path) = &instrument.path
+        {
             // Verify the current source before writing a rack that depends on it.
             let definition = instrument_file::load(path)
                 .with_context(|| format!("Could not link instrument {}", instrument.name))?;
@@ -477,6 +531,14 @@ impl InstrumentRecord {
 }
 
 pub(super) fn save(session: &Session, path: &Path) -> Result<()> {
+    write(session, path, Storage::Linked)
+}
+
+pub(super) fn export_portable(session: &Session, path: &Path) -> Result<()> {
+    write(session, path, Storage::Portable)
+}
+
+fn write(session: &Session, path: &Path, storage: Storage) -> Result<()> {
     let directory = document::directory(path).canonicalize()?;
     if path.try_exists()? {
         let destination = path.canonicalize()?;
@@ -488,7 +550,7 @@ pub(super) fn save(session: &Session, path: &Path) -> Result<()> {
             "The rack file would replace a linked instrument or patch"
         );
     }
-    document::write(path, &RackFile::capture(session, &directory)?)
+    document::write(path, &RackFile::capture(session, &directory, storage)?)
 }
 
 pub(super) fn open(session: &mut Session, path: &Path) -> Result<()> {
@@ -571,7 +633,7 @@ mod tests {
             restored.devices[1].instrument,
             restored.devices[2].instrument
         );
-        assert_eq!(restored.selected, Some(restored.devices[0].id));
+        assert_eq!(restored.selected, Some(restored.devices[1].id));
         assert!(restored.devices[0].id > last_id);
         assert!(!instrument_file::changed(
             &session.instruments[1].diagram,

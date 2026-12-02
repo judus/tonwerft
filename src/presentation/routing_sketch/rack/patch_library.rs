@@ -27,11 +27,21 @@ pub(super) enum Source {
     File {
         path: PathBuf,
     },
+    Snapshot {
+        name: String,
+    },
 }
 
 impl Source {
+    pub(super) fn snapshot(name: &str) -> Result<Self> {
+        validate_snapshot_name(name)?;
+        Ok(Self::Snapshot {
+            name: name.to_owned(),
+        })
+    }
+
     pub(super) const fn can_save(&self) -> bool {
-        !matches!(self, Self::Factory { .. })
+        matches!(self, Self::User { .. } | Self::File { .. })
     }
 }
 
@@ -124,6 +134,11 @@ impl Library {
         definition: &Diagram,
     ) -> Result<(Diagram, PatchEntry)> {
         let (diagram, name) = match &source {
+            Source::Snapshot { name } => {
+                validate_snapshot_name(name)?;
+                // The effective parameters for a snapshot are embedded in the rack slot.
+                (definition.clone(), name.clone())
+            }
             Source::Factory { key } => {
                 let patch = factory_patches::CATALOGUE
                     .iter()
@@ -182,8 +197,8 @@ impl Library {
 
     pub(super) fn update(&self, source: &Source, diagram: &Diagram) -> Result<String> {
         match source {
-            Source::Factory { .. } => {
-                anyhow::bail!("Use Save Patch As to create a user copy of a factory patch")
+            Source::Factory { .. } | Source::Snapshot { .. } => {
+                anyhow::bail!("Use Save Patch As to create an editable user patch")
             }
             Source::User { key } => {
                 let path = self.user_path(diagram, key)?;
@@ -235,6 +250,14 @@ fn user_title<'a>(file: &'a patch_file::PatchFile, key: &'a str, path: &Path) ->
     let name = file.title.as_deref().unwrap_or(key);
     validate_name(name).with_context(|| format!("Invalid patch title in {}", path.display()))?;
     Ok(name)
+}
+
+fn validate_snapshot_name(name: &str) -> Result<()> {
+    ensure!(
+        !name.trim().is_empty() && !name.chars().any(char::is_control),
+        "An embedded patch needs a name on one line"
+    );
+    Ok(())
 }
 
 fn validate_name(name: &str) -> Result<()> {

@@ -472,3 +472,69 @@ fn factory_and_user_references_restore_from_their_own_stores() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn a_portable_rack_keeps_the_named_patch_and_live_edits_without_its_source_files() -> Result<()> {
+    use crate::sequencer::arrangement::Voice;
+
+    let root = tempfile::tempdir()?;
+    let original = root.path().join("Original");
+    fs::create_dir(&original)?;
+    let instrument_path = original.join("Voice.madinstrument");
+    let patch_path = original.join("Half Time.madpatch");
+    instrument_file::save(&examples::starter(), &instrument_path)?;
+    let mut rack = Rack::default();
+    rack.session.add_file(&instrument_path)?;
+    set_transpose(&mut rack.session.devices[1].diagram, -12)?;
+    export_and_load(&mut rack.session, 1, &patch_path)?;
+    set_transpose(&mut rack.session.devices[1].diagram, -7)?;
+    let original_graph = rack.session.devices[1].diagram.graph.clone();
+    let target = rack.session.selected;
+    let track = rack
+        .session
+        .add_track(Voice::Melodic, target)
+        .context("Missing test track")?;
+    track.banks[0][0].enabled = true;
+    rack.session.arrangement.bpm = 111;
+
+    let packed = root.path().join("Packed.madrack");
+    rack_file::export_portable(&rack.session, &packed)?;
+    let saved: Value = document::read(&packed)?;
+    assert_eq!(saved["instruments"][1]["source"], "embedded");
+    assert_eq!(saved["devices"][1]["patch"]["source"], "snapshot");
+    fs::rename(&original, root.path().join("Offline"))?;
+
+    let mut restored = Rack::default();
+    rack_file::open(&mut restored.session, &packed)?;
+    assert!(
+        restored
+            .session
+            .instruments
+            .iter()
+            .all(|instrument| instrument.path.is_none())
+    );
+    assert_eq!(
+        restored.session.devices[1]
+            .patch
+            .as_ref()
+            .map(|patch| patch.name.as_str()),
+        Some("Half Time")
+    );
+    assert!(restored.session.devices[1].diagram.graph == original_graph);
+    assert_eq!(
+        restored.session.selected,
+        Some(restored.session.devices[1].id)
+    );
+    assert_eq!(
+        restored.session.arrangement.tracks[0].destination,
+        restored.session.selected
+    );
+    assert_eq!(restored.session.arrangement.bpm, 111);
+    assert!(restored.session.arrangement.tracks[0].banks[0][0].enabled);
+
+    let again = root.path().join("Resaved.madrack");
+    rack_file::save(&restored.session, &again)?;
+    rack_file::open(&mut restored.session, &again)?;
+    assert!(restored.session.devices[1].diagram.graph == original_graph);
+    Ok(())
+}

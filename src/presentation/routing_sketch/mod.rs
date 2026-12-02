@@ -11,6 +11,7 @@ mod effect_panel;
 mod envelope_panel;
 mod examples;
 mod filter_panel;
+mod graph_history;
 mod instrument_file;
 mod instrument_view;
 mod lfo_panel;

@@ -80,7 +80,7 @@ impl ModuleKind {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(super) struct NodePresentation {
     pub(super) title: String,
     pub(super) position: Pos2,

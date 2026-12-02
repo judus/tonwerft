@@ -27,7 +27,8 @@ Build a release executable with `cargo build --release --locked`.
 Choose **File → New Instrument** to start with an empty canvas. Use
 **Edit → Add Module** to place modules and drag between their ports to connect
 them. The editor toolbar's view icon switches between the module graph and
-the front panel. Drag module headings in the front panel to rearrange it.
+the front panel. Drag module headings in the front panel to rearrange it. **Edit → Undo** and
+**Redo** cover cable, module, faceplate, and appearance edits for the open draft.
 The inspector shows instrument and module appearance settings, or the route
 and amount for a selected cable.
 
@@ -65,9 +66,10 @@ File…** support separate `.madpatch` files for sharing and earlier projects.
 
 Save the rack to recall each slot's patch and any sound changes made in the
 rack. Factory and user selections use library references. To move a project
-with user patches to another machine, copy the relevant user library folders
-along with the rack, linked instrument files, and any separately linked
-patches. Patch settings
+with all of its instruments and sounds, use **File → Export Portable Rack…**.
+The exported rack embeds instrument definitions and the effective sound of each
+slot, including named patch selections and live edits. Open it with **Open
+Rack…**. Patch settings
 include module controls, modulation amounts, voicing, keyboard mode, and
 sequencer patterns. The instrument definition owns the connections and panel
 layout. A patch must match the instrument's circuit.
