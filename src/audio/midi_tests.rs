@@ -20,7 +20,7 @@ fn stream_state() -> Arc<StreamState> {
 fn midi_notes_enter_at_the_audio_boundary_and_disconnect_preserves_virtual_notes()
 -> Result<(), &'static str> {
     let state = stream_state();
-    let (mut sink, mut output) = control_queue(Arc::clone(&state));
+    let (mut sink, mut output) = control_queue(&state);
     let mut midi = sink.midi.take().ok_or("Missing MIDI ingress")?;
     let rate = SampleRate::new(48_000)?;
     let mut rack = RackPlayback::new(rate);
@@ -98,7 +98,7 @@ fn midi_wheels_follow_authored_routes_like_the_virtual_wheels() -> anyhow::Resul
         anyhow::bail!("Starter needs a keyboard input");
     };
 
-    let (mut sink, mut reader) = control_queue(stream_state());
+    let (mut sink, mut reader) = control_queue(&stream_state());
     let mut midi = sink
         .midi
         .take()
@@ -150,7 +150,7 @@ fn midi_wheels_follow_authored_routes_like_the_virtual_wheels() -> anyhow::Resul
 fn pinned_midi_and_virtual_keys_target_different_instruments_with_sustain() -> anyhow::Result<()> {
     use crate::generator::VoiceOutput;
 
-    let (mut sink, mut reader) = control_queue(stream_state());
+    let (mut sink, mut reader) = control_queue(&stream_state());
     let mut midi = sink
         .midi
         .take()
@@ -255,7 +255,7 @@ fn velocity_scales_each_note_and_its_release() -> anyhow::Result<()> {
     use crate::{performance::Velocity, playback::Press};
 
     let play = |strength| -> anyhow::Result<Vec<f64>> {
-        let (mut sink, mut reader) = control_queue(stream_state());
+        let (mut sink, mut reader) = control_queue(&stream_state());
         let mut midi = sink
             .midi
             .take()

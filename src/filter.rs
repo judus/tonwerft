@@ -25,7 +25,7 @@ pub(crate) enum KeyTracking {
 }
 
 impl KeyTracking {
-    #[cfg(feature = "desktop")]
+    #[cfg(all(feature = "desktop", target_os = "linux"))]
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Off => "Off",

@@ -226,7 +226,7 @@ impl ControlReader {
     }
 }
 
-fn control_queue(state: Arc<StreamState>) -> (AudioControls, ControlReader) {
+fn control_queue(state: &Arc<StreamState>) -> (AudioControls, ControlReader) {
     let (producer, consumer) = rtrb::RingBuffer::new(CONTROL_CAPACITY);
     let (retire, retired) = rtrb::RingBuffer::new(CONTROL_CAPACITY);
     #[cfg(target_os = "linux")]
@@ -238,9 +238,9 @@ fn control_queue(state: Arc<StreamState>) -> (AudioControls, ControlReader) {
             #[cfg(target_os = "linux")]
             midi: Some(MidiOutput {
                 events: midi_in,
-                state: Arc::clone(&state),
+                state: Arc::clone(state),
             }),
-            state: Arc::clone(&state),
+            state: Arc::clone(state),
         },
         ControlReader {
             input: consumer,
@@ -251,7 +251,7 @@ fn control_queue(state: Arc<StreamState>) -> (AudioControls, ControlReader) {
             midi: MidiReader {
                 events: midi_out,
                 pending: None,
-                state,
+                state: Arc::clone(state),
                 disabled: false,
             },
         },
@@ -320,7 +320,7 @@ impl AudioOutput {
         );
         let (errors_in, errors) = rtrb::RingBuffer::new(1);
         let state = Arc::new(StreamState::default());
-        let (input, output) = control_queue(Arc::clone(&state));
+        let (input, output) = control_queue(&state);
         let on_error = stream_error_callback(Arc::clone(&state), errors_in);
         let stream = match format {
             SampleFormat::F32 => {
@@ -538,7 +538,7 @@ mod tests {
     }
 
     fn controls() -> (VoiceSink, ControlReader) {
-        let (input, output) = control_queue(Arc::new(StreamState::default()));
+        let (input, output) = control_queue(&Arc::new(StreamState::default()));
         (VoiceSink(input), output)
     }
 

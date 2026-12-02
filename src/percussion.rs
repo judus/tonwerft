@@ -28,7 +28,7 @@ impl Mode {
         Self::Noise,
     ];
 
-    #[cfg(feature = "desktop")]
+    #[cfg(all(feature = "desktop", target_os = "linux"))]
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Single => "A · Single",
