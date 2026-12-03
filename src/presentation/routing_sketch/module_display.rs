@@ -81,6 +81,18 @@ impl ModuleKind {
                 description: "Stereo room ambience with decay, pre-delay, damping and dry/wet mix.",
                 fields: &[],
             },
+            Self::Chorus => ModuleDisplay {
+                title: "Stereo Chorus",
+                category: "EFFECT",
+                description: "Stereo modulation with rate, depth, spread and dry/wet mix.",
+                fields: &[],
+            },
+            Self::Compressor => ModuleDisplay {
+                title: "Stereo Compressor",
+                category: "EFFECT",
+                description: "Stereo-linked peak compression with attack, release and gain reduction.",
+                fields: &[],
+            },
             Self::Master => MASTER,
         }
     }

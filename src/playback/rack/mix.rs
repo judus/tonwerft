@@ -9,17 +9,25 @@ use std::{
     },
 };
 
-#[derive(Clone, Default)]
-pub(crate) struct MeterTap(Arc<[AtomicU64; 2]>);
+use super::effects::Id;
 
-impl MeterTap {
-    pub(super) fn publish(&self, peaks: [f64; 2]) {
+#[derive(Clone)]
+pub(crate) struct MeterTap<const CHANNELS: usize = 2>(Arc<[AtomicU64; CHANNELS]>);
+
+impl<const CHANNELS: usize> Default for MeterTap<CHANNELS> {
+    fn default() -> Self {
+        Self(Arc::new(std::array::from_fn(|_| AtomicU64::default())))
+    }
+}
+
+impl<const CHANNELS: usize> MeterTap<CHANNELS> {
+    pub(super) fn publish(&self, peaks: [f64; CHANNELS]) {
         for (target, peak) in self.0.iter().zip(peaks) {
             target.fetch_max(peak.to_bits(), Ordering::Relaxed);
         }
     }
 
-    pub(crate) fn take(&self) -> [f64; 2] {
+    pub(crate) fn take(&self) -> [f64; CHANNELS] {
         self.0
             .each_ref()
             .map(|peak| f64::from_bits(peak.swap(0, Ordering::Relaxed)))
@@ -31,6 +39,14 @@ pub(crate) struct Meters {
     pub(crate) channels: BTreeMap<usize, [f64; 2]>,
     pub(crate) master: [f64; 2],
     pub(crate) aux: [f64; 2],
+    pub(crate) effect_reduction: BTreeMap<Id, f64>,
+}
+
+impl Meters {
+    /// Peak applied attenuation as a fraction of unity gain.
+    pub(crate) fn gain_reduction(&self, id: Id) -> f64 {
+        self.effect_reduction.get(&id).copied().unwrap_or_default()
+    }
 }
 
 pub(super) fn observe(peaks: &mut [f64; 2], frame: [f64; 2]) {

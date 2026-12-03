@@ -255,10 +255,11 @@ impl RackPlayback {
         self.aux.retarget([level; 2], self.gain_ramp_frames);
     }
 
-    pub(crate) fn publish_channel_peaks(&mut self) -> [f64; 2] {
+    pub(crate) fn publish_meters(&mut self) -> [f64; 2] {
         for slot in &mut self.slots {
             slot.meter.publish(std::mem::take(&mut slot.peaks));
         }
+        self.effects.publish_meters();
         std::mem::take(&mut self.aux_peaks)
     }
 

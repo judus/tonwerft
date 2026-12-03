@@ -221,6 +221,30 @@ mod tests {
     }
 
     #[test]
+    fn effect_modules_appear_on_the_generated_and_authored_front_panel() {
+        let mut diagram = Diagram::default();
+        let chorus = diagram.add_module(ModuleKind::Chorus, Pos2::ZERO);
+        assert_eq!(
+            PanelLayout::generate(&diagram).sections[0].modules,
+            [chorus]
+        );
+
+        diagram.panel = Some(PanelLayout::generate(&diagram));
+        let compressor = diagram.add_module(ModuleKind::Compressor, Pos2::ZERO);
+        assert_eq!(
+            PanelLayout::generate(&diagram).sections[0].modules,
+            [chorus, compressor]
+        );
+        assert_eq!(
+            diagram
+                .panel
+                .as_ref()
+                .map(|panel| panel.sections[0].modules.as_slice()),
+            Some([chorus, compressor].as_slice())
+        );
+    }
+
+    #[test]
     fn an_authored_layout_appends_new_controls_and_rebases_indexes_on_delete() {
         let mut patch = Diagram::default();
         let first = patch.add_module(ModuleKind::Filter, Pos2::ZERO);

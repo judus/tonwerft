@@ -328,3 +328,64 @@ fn a_reverb_in_series_with_delay_creates_a_stereo_tail() -> Result<()> {
     assert!(Instrument::from_json(&effect_chain(&[("reverb", [0.0, 0.0, 2.0, 0.0])])?).is_err());
     Ok(())
 }
+
+#[test]
+fn a_saved_chorus_spreads_and_modulates_the_instrument_output() -> Result<()> {
+    let centered = Instrument::from_json(&effect_chain(&[("chorus", [0.6, 0.75, 0.0, 1.0])])?)?;
+    let spread = Instrument::from_json(&effect_chain(&[("chorus", [0.6, 0.75, 1.0, 1.0])])?)?;
+    let fixed = Instrument::from_json(&effect_chain(&[("chorus", [0.6, 0.0, 0.0, 1.0])])?)?;
+    let mut centered = centered.prepare(SAMPLE_RATE)?;
+    let mut spread = spread.prepare(SAMPLE_RATE)?;
+    let mut fixed = fixed.prepare(SAMPLE_RATE)?;
+    for player in [&mut centered, &mut spread, &mut fixed] {
+        player.note_on(60)?;
+    }
+    let mut energy = 0.0;
+    let mut stereo_difference = 0.0;
+    let mut modulation_difference = 0.0;
+    for _ in 0..8_000 {
+        let [left, right] = centered.render_frame();
+        assert!((left - right).abs() < 1.0e-11);
+        let [wide_left, wide_right] = spread.render_frame();
+        assert!((wide_left - left).abs() < 1.0e-11);
+        stereo_difference += (wide_left - wide_right).abs();
+        modulation_difference += (left - fixed.render_frame()[0]).abs();
+        energy += wide_left.abs() + wide_right.abs();
+    }
+    assert!(energy > 1.0);
+    assert!(stereo_difference > 1.0);
+    assert!(modulation_difference > 1.0);
+    Ok(())
+}
+
+#[test]
+fn a_saved_instrument_compressor_controls_peaks_and_unity_ratio_passes_audio() -> Result<()> {
+    let dry = Instrument::from_json(STARTER)?;
+    let compressed =
+        Instrument::from_json(&effect_chain(&[("compressor", [0.0, 1.0, 0.0, 0.0])])?)?;
+    let unity = Instrument::from_json(&effect_chain(&[("compressor", [0.0, 0.0, 0.0, 0.0])])?)?;
+    let mut dry = dry.prepare(SAMPLE_RATE)?;
+    let mut compressed = compressed.prepare(SAMPLE_RATE)?;
+    let mut unity = unity.prepare(SAMPLE_RATE)?;
+    for player in [&mut dry, &mut compressed, &mut unity] {
+        player.note_on(48)?;
+    }
+    let mut dry_peak = 0.0_f64;
+    let mut limited_peak = 0.0_f64;
+    for _ in 0..8_000 {
+        let reference = dry.render_frame();
+        assert_eq!(
+            unity.render_frame().map(f64::to_bits),
+            reference.map(f64::to_bits)
+        );
+        let output = compressed.render_frame();
+        for (wet, dry) in output.into_iter().zip(reference) {
+            assert!(wet.abs() <= dry.abs() + 1.0e-11);
+        }
+        dry_peak = dry_peak.max(reference[0].abs());
+        limited_peak = limited_peak.max(output[0].abs());
+    }
+    assert!(dry_peak > 0.01 && limited_peak > 0.0);
+    assert!(limited_peak < dry_peak * 0.5);
+    Ok(())
+}

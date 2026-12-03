@@ -337,7 +337,7 @@ fn the_shared_return_adds_only_wet_signal_and_channel_meters_are_post_fader()
         expected_peak = expected_peak.max(original.abs());
         return_peak = return_peak.max(wet.abs());
     }
-    let published_return = rack.publish_channel_peaks();
+    let published_return = rack.publish_meters();
     let channels = meter.take();
     assert!((published_return[0] - return_peak).abs() < 1.0e-12);
     assert!((channels[0] - expected_peak).abs() < 1.0e-12);
@@ -353,5 +353,76 @@ fn the_shared_return_adds_only_wet_signal_and_channel_meters_are_post_fader()
         difference = (rack.next_frame()[0] - dry.next_frame()[0]).abs();
     }
     assert!(difference < 1.0e-7);
+    Ok(())
+}
+
+#[test]
+fn a_rack_compressor_uses_linked_gain_and_meters_applied_reduction_through_layout_changes()
+-> anyhow::Result<()> {
+    use super::effects::{EffectLayout, Id, Insert, Target};
+    use crate::effects::{Kind, Settings};
+    use anyhow::Context;
+
+    let rate = SampleRate::new(48_000).map_err(anyhow::Error::msg)?;
+    let mut dry = jam(rate).map_err(anyhow::Error::msg)?;
+    let mut rack = jam(rate).map_err(anyhow::Error::msg)?;
+    let compressor = Insert {
+        id: Id::Rack(9),
+        target: Target::Master,
+        settings: Settings {
+            kind: Kind::Compressor,
+            knobs: [0.15, 0.75, 0.1, 0.43],
+        },
+        powered: true,
+    };
+    let layout = EffectLayout::prepare(&[compressor], &[], rate);
+    let (id, tap) = layout.meters().next().context("Missing compressor meter")?;
+    assert_eq!(id, compressor.id);
+    rack.replace_effects(layout);
+    let mut peak = 0.0_f64;
+    for _ in 0..6_000 {
+        let raw = dry.next_frame();
+        let processed = rack.next_frame();
+        assert!((processed[0] * raw[1] - processed[1] * raw[0]).abs() < 1.0e-12);
+        for (after, before) in processed.into_iter().zip(raw) {
+            if before.abs() > 1.0e-8 {
+                peak = peak.max(1.0 - after / before);
+            }
+        }
+    }
+    assert!(peak > 0.1);
+    rack.publish_meters();
+    assert!((tap.take()[0] - peak).abs() < 1.0e-11);
+    assert!(tap.take()[0].abs() < f64::EPSILON);
+
+    let chorus = Insert {
+        id: Id::Rack(8),
+        target: Target::Channel(2),
+        settings: Settings::new(Kind::Chorus),
+        powered: false,
+    };
+    let next = EffectLayout::prepare(&[chorus, compressor], &[compressor], rate);
+    assert!(next.meters().next().is_none());
+    rack.replace_effects(next);
+    for _ in 0..1_000 {
+        rack.next_frame();
+    }
+    rack.publish_meters();
+    assert!(tap.take()[0] > 0.1);
+
+    rack.set_effect(Insert {
+        powered: false,
+        ..compressor
+    });
+    for _ in 0..25_000 {
+        rack.next_frame();
+    }
+    rack.publish_meters();
+    tap.take();
+    for _ in 0..128 {
+        rack.next_frame();
+    }
+    rack.publish_meters();
+    assert!(tap.take()[0].abs() < f64::EPSILON);
     Ok(())
 }

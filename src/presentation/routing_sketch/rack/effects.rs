@@ -12,7 +12,11 @@ use super::{
     session::RackEffect,
 };
 use crate::{
-    playback::rack::effects::Target,
+    effects::Kind,
+    playback::rack::{
+        effects::{Id, Target},
+        mix::Meters,
+    },
     presentation::{
         components::{ButtonIcon, ControlSurface, PanelSlots, button, icon_button, panel_material},
         theme::Finish,
@@ -29,6 +33,7 @@ pub(super) fn show(
     targets: &[(usize, String)],
     finish: Finish,
     reveal: Option<usize>,
+    meters: &Meters,
 ) {
     let available = ui.available_width();
     let half = (available - rack_panel::GAP) * 0.5;
@@ -56,7 +61,14 @@ pub(super) fn show(
                             |ui| header_controls(ui, powered, is_collapsed),
                             |ui| {
                                 if !is_collapsed {
-                                    contents(ui, effect, targets, finish, offer_return);
+                                    contents(
+                                        ui,
+                                        effect,
+                                        targets,
+                                        finish,
+                                        offer_return,
+                                        meters.gain_reduction(Id::Rack(effect.id)),
+                                    );
                                     if effect.target == Some(Target::Return) {
                                         return_owner = Some(effect.id);
                                     } else if return_owner == Some(effect.id) {
@@ -151,6 +163,7 @@ fn contents(
     targets: &[(usize, String)],
     finish: Finish,
     offer_return: bool,
+    reduction: f64,
 ) {
     let device = finish.device();
     egui::Frame::new()
@@ -192,6 +205,11 @@ fn contents(
                     });
                     ui.selectable_value(&mut effect.target, Some(Target::Master), "Master");
                 });
+            if effect.settings.kind == Kind::Compressor {
+                let (meter, painter) = ui.allocate_painter(egui::vec2(width, 42.0), Sense::hover());
+                panel_material::paint(&painter, meter.rect, rack_panel::face(device));
+                effect_panel::meter(ui, &painter, meter.rect, device, 1.0, reduction);
+            }
             let (knobs, painter) = ui.allocate_painter(egui::vec2(width, 106.0), Sense::hover());
             panel_material::paint(&painter, knobs.rect, rack_panel::face(device));
             let slots = PanelSlots::knob_row(knobs.rect);

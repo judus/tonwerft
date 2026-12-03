@@ -28,6 +28,7 @@ pub(super) fn show(
     diagram: &mut Diagram,
     index: usize,
     show_disconnected_switches: bool,
+    meters: effect_panel::ModuleMeters<'_>,
 ) {
     let node = &diagram.node(index);
     let scope = midi_learn::module_scope(ui, index, node.title);
@@ -77,7 +78,19 @@ pub(super) fn show(
         }
         ModuleSettings::NoteToPitch(tuning) => utility_panels::note_to_pitch(ui, surface, tuning),
         ModuleSettings::MonoMixer(gains) => utility_panels::mono_mixer(ui, surface, gains),
-        ModuleSettings::StereoEffect(settings) => effect_panel::show(ui, surface, settings, "MIX"),
+        ModuleSettings::StereoEffect(settings) => {
+            if settings.kind == crate::effects::Kind::Compressor {
+                effect_panel::meter(
+                    ui,
+                    surface.painter,
+                    surface.slots.upper(),
+                    surface.device,
+                    surface.slots.zoom(),
+                    meters.gain_reduction(index),
+                );
+            }
+            effect_panel::show(ui, surface, settings, "MIX");
+        }
         _ => {}
     });
 }

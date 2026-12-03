@@ -114,14 +114,21 @@ Open **View → Mixer** for per-instrument level, stereo balance, mute, and
 solo. Muting a channel leaves its notes and sequences running. Channels show
 post-fader stereo levels, and the master has its own fader and clip indicator.
 
-- **Inside an instrument** — Add **Stereo Delay** or **Stereo Reverb** in the
-  node editor. Route the stereo signal through the effect before **Master output**.
+- **Inside an instrument** — Add **Stereo Delay**, **Stereo Reverb**,
+  **Stereo Chorus**, or **Stereo Compressor** in the node editor. Route the
+  stereo signal through the effect before **Master output**.
 - **In the rack** — Use **Rack → Add Effect**. Set **Insert on** to an
   instrument channel or **Master**. Inserts run in rack effect order before
   the destination’s fader. The effect’s power button bypasses processing.
 - **Shared return** — Set an effect to **Shared Return**, then use the
   mixer’s post-fader **SEND** sliders. The return has its own fader and meter
   and contributes the wet signal.
+
+Chorus widens and thickens a sound. Use **Rate** and **Depth** to set its
+motion, **Spread** to vary the left and right modulation, and **Mix** to blend
+the result. The compressor applies one gain envelope to both channels. Set
+**Threshold**, **Ratio**, **Attack**, and **Release** and watch the gain-reduction
+meter to see how much level it takes off.
 
 Choose **File → Export Stereo WAV…** to render the rack transport offline as
 48 kHz, 16-bit stereo PCM. Choose how many bars to render from bar 1 and how

@@ -2,12 +2,26 @@
 
 use crate::generator::SampleRate;
 use serde::{Deserialize, Serialize};
+use std::f64::consts::{PI, TAU};
+
+mod chorus;
+mod compressor;
+
+use chorus::Chorus;
+use compressor::Compressor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kind {
     Delay,
     Reverb,
+    Chorus,
+    Compressor,
+}
+
+#[cfg(feature = "desktop")]
+impl Kind {
+    pub(crate) const ALL: [Self; 4] = [Self::Delay, Self::Reverb, Self::Chorus, Self::Compressor];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -23,6 +37,8 @@ impl Settings {
         let knobs = match kind {
             Kind::Delay => [0.16, 0.44, 0.33, 0.34],
             Kind::Reverb => [0.24, 0.12, 0.45, 0.32],
+            Kind::Chorus => [0.49, 0.55, 0.78, 0.43],
+            Kind::Compressor => [0.625, 0.46, 0.58, 0.43],
         };
         Self { kind, knobs }
     }
@@ -50,24 +66,74 @@ impl Settings {
         150.0 * value
     }
 
-    fn controls(self, rate: SampleRate, powered: bool) -> [f64; 4] {
-        let [timing, regeneration, damping, mix] = self.knobs;
+    pub(crate) fn chorus_hz(value: f32) -> f32 {
+        0.08 * 62.5_f32.powf(value)
+    }
+
+    pub(crate) fn chorus_depth_ms(value: f32) -> f32 {
+        f32::from(chorus::MAX_DEPTH_MS) * value
+    }
+
+    pub(crate) fn threshold_db(value: f32) -> f32 {
+        value.mul_add(48.0, -48.0)
+    }
+
+    pub(crate) fn ratio(value: f32) -> f32 {
+        20.0_f32.powf(value)
+    }
+
+    pub(crate) fn attack_ms(value: f32) -> f32 {
+        0.2 * 500.0_f32.powf(value)
+    }
+
+    pub(crate) fn release_ms(value: f32) -> f32 {
+        15.0 * 80.0_f32.powf(value)
+    }
+
+    // Four processor-specific values followed by the smoothed wet or bypass level.
+    fn controls(self, rate: SampleRate, powered: bool) -> [f64; 5] {
+        let [first, second, third, fourth] = self.knobs;
         let hz = f64::from(rate.hz());
-        let (time, feedback) = match self.kind {
-            Kind::Delay => (
-                Self::delay_ms(timing),
-                f64::from(Self::feedback(regeneration)),
-            ),
-            Kind::Reverb => (
-                Self::predelay_ms(regeneration),
-                0.001_f64.powf(0.038 / f64::from(Self::decay_seconds(timing))),
-            ),
+        let samples = |ms| f64::from(ms) * 0.001 * hz;
+        let damping = f64::from(third) * 0.92;
+        let envelope_speed = |ms| -(-1.0 / samples(ms)).exp_m1();
+        let wet = if self.kind == Kind::Compressor {
+            1.0
+        } else {
+            f64::from(fourth)
+        };
+        let [first, second, third, fourth] = match self.kind {
+            Kind::Delay => [
+                samples(Self::delay_ms(first)),
+                f64::from(Self::feedback(second)),
+                damping,
+                0.0,
+            ],
+            Kind::Reverb => [
+                samples(Self::predelay_ms(second)),
+                0.001_f64.powf(0.038 / f64::from(Self::decay_seconds(first))),
+                damping,
+                0.0,
+            ],
+            Kind::Chorus => [
+                f64::from(Self::chorus_hz(first)) * TAU / hz,
+                samples(Self::chorus_depth_ms(second)),
+                f64::from(third) * PI,
+                0.0,
+            ],
+            Kind::Compressor => [
+                f64::from(Self::threshold_db(first)),
+                1.0 - f64::from(Self::ratio(second)).recip(),
+                envelope_speed(Self::attack_ms(third)),
+                envelope_speed(Self::release_ms(fourth)),
+            ],
         };
         [
-            f64::from(time) * 0.001 * hz,
-            feedback,
-            f64::from(damping) * 0.92,
-            if powered { f64::from(mix) } else { 0.0 },
+            first,
+            second,
+            third,
+            fourth,
+            if powered { wet } else { 0.0 },
         ]
     }
 }
@@ -77,13 +143,15 @@ pub(crate) struct Processor {
     #[cfg(feature = "desktop")]
     rate: SampleRate,
     smoothing: f64,
-    current: [f64; 4],
-    target: [f64; 4],
+    current: [f64; 5],
+    target: [f64; 5],
 }
 
 enum Engine {
     Delay(Comb),
     Reverb(Box<Room>),
+    Chorus(Chorus),
+    Compressor(Compressor),
 }
 
 impl Processor {
@@ -92,6 +160,8 @@ impl Processor {
         let engine = match settings.kind {
             Kind::Delay => Engine::Delay(Comb::new((3 * hz).div_ceil(2))),
             Kind::Reverb => Engine::Reverb(Box::new(Room::new(hz))),
+            Kind::Chorus => Engine::Chorus(Chorus::new(hz)),
+            Kind::Compressor => Engine::Compressor(Compressor::default()),
         };
         let controls = settings.controls(rate, powered);
         Self {
@@ -127,18 +197,32 @@ impl Processor {
                 self.smoothing.mul_add(difference, *value)
             };
         }
-        let [time, feedback, damping, mix] = self.current;
+        let [first, second, third, fourth, mix] = self.current;
         let wet = match &mut self.engine {
-            Engine::Delay(delay) => delay.next_frame(input, [time; 2], feedback, damping),
-            Engine::Reverb(room) => room.next_frame(input, time, feedback, damping),
+            Engine::Delay(delay) => delay.next_frame(input, [first; 2], second, third),
+            Engine::Reverb(room) => room.next_frame(input, first, second, third),
+            Engine::Chorus(chorus) => chorus.next_frame(input, first, second, third),
+            Engine::Compressor(compressor) => {
+                compressor.next_frame(input, first, second, third, fourth)
+            }
         };
         std::array::from_fn(|i| (wet[i] - dry[i]).mul_add(mix, dry[i]))
+    }
+
+    #[cfg(feature = "desktop")]
+    pub(crate) fn gain_reduction(&self) -> f64 {
+        match &self.engine {
+            Engine::Compressor(compressor) => (1.0 - compressor.gain) * self.current[4],
+            _ => 0.0,
+        }
     }
 
     pub(crate) fn reset(&mut self) {
         match &mut self.engine {
             Engine::Delay(delay) => delay.reset(),
             Engine::Reverb(room) => room.reset(),
+            Engine::Chorus(chorus) => chorus.reset(),
+            Engine::Compressor(compressor) => *compressor = Compressor::default(),
         }
     }
 }

@@ -25,7 +25,9 @@ use eframe::egui;
 use super::{
     canvas_geometry::CanvasOptions,
     editor::{Editor, ToolbarAction},
-    examples, instrument_file, instrument_view,
+    effect_panel::ModuleMeters,
+    examples, instrument_file,
+    instrument_view::{self, PanelMode},
     model::Diagram,
     playback::Performance,
     rack_panel::{self, RackFrame},
@@ -70,6 +72,21 @@ pub(in crate::presentation) struct Rack {
     wav: wav_dialog::Export,
     #[cfg(target_os = "linux")]
     midi_learn: midi::Learn,
+}
+
+#[derive(Clone, Copy)]
+struct RackReadouts<'a> {
+    playheads: Playheads,
+    meters: &'a Meters,
+}
+
+impl<'a> RackReadouts<'a> {
+    fn module_meters(self, device: usize) -> ModuleMeters<'a> {
+        ModuleMeters {
+            device,
+            snapshot: self.meters,
+        }
+    }
 }
 
 impl Default for Rack {
@@ -245,7 +262,7 @@ impl Rack {
             ));
         }
         ui.menu_button("Add Effect", |ui| {
-            for kind in [EffectKind::Delay, EffectKind::Reverb] {
+            for kind in EffectKind::ALL {
                 if ui.button(super::effect_panel::title(kind)).clicked() {
                     let target = self
                         .session
@@ -406,6 +423,7 @@ impl Rack {
             self.clear_keyboard();
         }
         let mut notes = Vec::new();
+        let readouts = RackReadouts { playheads, meters };
         let rack_edges = ui.available_rect_before_wrap().x_range();
         let mut workspace = egui::Frame::central_panel(ui.style());
         workspace.inner_margin.left = 0;
@@ -422,7 +440,7 @@ impl Rack {
                     .exact_size(RackFrame::DOCK_OVERHEAD + keyboard_height)
                     .show(ui, |ui| self.keyboard(ui, finish, &mut notes));
                 if self.editing() {
-                    self.show_editor(ui, finish, playheads.instrument);
+                    self.show_editor(ui, finish, readouts);
                 } else {
                     self.mixer
                         .dock(ui, &mut self.session, &mut self.performance, finish, meters);
@@ -430,7 +448,7 @@ impl Rack {
                         rack_edges,
                         ui.available_rect_before_wrap().y_range(),
                     ));
-                    self.show_rack(ui, finish, playheads);
+                    self.show_rack(ui, finish, readouts);
                 }
             });
         if let Some(result) = self.wav.poll() {
@@ -641,7 +659,7 @@ impl Rack {
         frame
     }
 
-    fn show_editor(&mut self, ui: &mut egui::Ui, finish: Finish, playhead: Option<(usize, u8)>) {
+    fn show_editor(&mut self, ui: &mut egui::Ui, finish: Finish, readouts: RackReadouts<'_>) {
         let Some(editor) = &self.session.editor else {
             return;
         };
@@ -664,10 +682,16 @@ impl Rack {
                 .show_sequence(
                     ui,
                     &mut editor.diagram.graph,
-                    step_for(playhead, DRAFT_DEVICE),
+                    step_for(readouts.playheads.instrument, DRAFT_DEVICE),
                 );
             midi_learn::instrument(ui, device, |ui| {
-                editor.show(ui, finish, &default_name, self.canvas_options);
+                editor.show(
+                    ui,
+                    finish,
+                    &default_name,
+                    self.canvas_options,
+                    readouts.module_meters(DRAFT_DEVICE),
+                );
             });
         }
     }
@@ -688,10 +712,15 @@ impl Rack {
         targets
     }
 
-    fn show_rack(&mut self, ui: &mut egui::Ui, finish: Finish, playheads: Playheads) {
+    fn show_rack(&mut self, ui: &mut egui::Ui, finish: Finish, readouts: RackReadouts<'_>) {
         let targets = self.rack_playback_targets();
-        self.transport
-            .show(ui, &mut self.session, &targets, playheads.rack, finish);
+        self.transport.show(
+            ui,
+            &mut self.session,
+            &targets,
+            readouts.playheads.rack,
+            finish,
+        );
         if self.session.devices.is_empty() && self.session.effects.is_empty() {
             ui.label("The rack is empty");
             ui.menu_button("Add Device", |ui| self.rack_menu(ui));
@@ -734,7 +763,7 @@ impl Rack {
                 let headers = self.show_instruments(
                     ui,
                     finish,
-                    playheads.instrument,
+                    readouts,
                     &targets,
                     reveal_device,
                     &mut action,
@@ -752,6 +781,7 @@ impl Rack {
                     &audio_channels,
                     finish,
                     reveal_device,
+                    readouts.meters,
                 );
                 dropped
             })
@@ -769,7 +799,7 @@ impl Rack {
         &mut self,
         ui: &mut egui::Ui,
         finish: Finish,
-        playhead: Option<(usize, u8)>,
+        readouts: RackReadouts<'_>,
         targets: &[(usize, String)],
         reveal_device: Option<usize>,
         action: &mut Option<(usize, DeviceAction)>,
@@ -807,7 +837,7 @@ impl Rack {
                     &frame,
                     self.collapsed_devices.contains(&device.id),
                     |ui| {
-                        show_device_contents(ui, performance, device, targets, finish, playhead);
+                        show_device_contents(ui, performance, device, targets, finish, readouts);
                     },
                 );
                 headers.push((device.id, header.response.rect));
@@ -873,7 +903,7 @@ fn show_device_contents(
     device: &mut Device,
     targets: &[(usize, String)],
     finish: Finish,
-    playhead: Option<(usize, u8)>,
+    readouts: RackReadouts<'_>,
 ) {
     let diagram = &mut device.diagram;
     if matches!(
@@ -885,11 +915,23 @@ fn show_device_contents(
             route_picker(ui, "Kick", &mut device.routes[1], targets);
         });
         ui.add_enabled_ui(device.powered, |ui| {
-            performance.show_sequence(ui, &mut diagram.graph, step_for(playhead, device.id));
+            performance.show_sequence(
+                ui,
+                &mut diagram.graph,
+                step_for(readouts.playheads.instrument, device.id),
+            );
         });
     }
     midi_learn::instrument(ui, Some(device.id), |ui| {
-        instrument_view::show(ui, diagram, finish, false);
+        instrument_view::show(
+            ui,
+            diagram,
+            finish,
+            PanelMode {
+                editing: false,
+                meters: readouts.module_meters(device.id),
+            },
+        );
     });
 }
 

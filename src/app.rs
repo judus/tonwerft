@@ -11,7 +11,7 @@ use crate::{
     generator::SampleRate,
     playback::rack::{
         InputFrame, RackLayout,
-        effects::{EffectLayout, Insert},
+        effects::{EffectLayout, Id as EffectId, Insert},
         mix::{ChannelMix, MeterTap, Meters},
     },
     presentation::Workbench,
@@ -67,6 +67,12 @@ impl AudioSession {
             channels: self.rack.channel_peaks(),
             master: self.output.take_master_peaks(),
             aux: self.output.take_return_peaks(),
+            effect_reduction: self
+                .rack
+                .effect_meters
+                .iter()
+                .map(|(&id, meter)| (id, meter.take()[0]))
+                .collect(),
         }
     }
 }
@@ -195,6 +201,7 @@ struct RackControls {
     rate: SampleRate,
     devices: BTreeMap<usize, DeviceControl>,
     inserts: Vec<Insert>,
+    effect_meters: BTreeMap<EffectId, MeterTap<1>>,
     transport: TransportPlan,
     master_level: f64,
     return_level: f64,
@@ -210,6 +217,7 @@ impl RackControls {
             rate,
             devices: BTreeMap::new(),
             inserts: Vec::new(),
+            effect_meters: BTreeMap::new(),
             transport: TransportPlan::default(),
             master_level: 1.0,
             return_level: 1.0,
@@ -345,7 +353,15 @@ impl RackControls {
             }
         } else {
             let layout = EffectLayout::prepare(&inserts, &self.inserts, self.rate);
+            let new_meters: Vec<_> = layout.meters().collect();
             self.output.send(RackMessage::Effects(layout))?;
+            self.effect_meters.retain(|id, _| {
+                self.inserts
+                    .iter()
+                    .filter(|old| old.id == *id)
+                    .any(|&old| inserts.iter().any(|&next| old.same_processor(next)))
+            });
+            self.effect_meters.extend(new_meters);
         }
         self.inserts = inserts;
         Ok(())

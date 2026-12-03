@@ -4,8 +4,9 @@ use super::{
     canvas::{self, Canvas},
     canvas_geometry::{CableStyle, CanvasOptions},
     editor_inspector,
+    effect_panel::ModuleMeters,
     graph_history::History,
-    instrument_view,
+    instrument_view::{self, PanelMode},
     model::{Diagram, ModuleKind},
     panel_layout::PanelLayout,
     rack_panel::{RackFrame, paint_title},
@@ -104,6 +105,7 @@ impl Editor {
         finish: theme::Finish,
         default_name: &str,
         options: CanvasOptions,
+        meters: ModuleMeters<'_>,
     ) {
         self.history_shortcuts(ui);
         let before = self.diagram.clone();
@@ -111,12 +113,20 @@ impl Editor {
         let finish = self.diagram.appearance.finish.unwrap_or(finish);
         if self.front_panel {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                instrument_view::show(ui, &mut self.diagram, finish, true);
+                instrument_view::show(
+                    ui,
+                    &mut self.diagram,
+                    finish,
+                    PanelMode {
+                        editing: true,
+                        meters,
+                    },
+                );
             });
         } else {
             self.canvas.finish = finish;
             self.canvas.options = options;
-            self.canvas.show(ui, &mut self.diagram);
+            self.canvas.show(ui, &mut self.diagram, meters);
         }
         let dragging = ui.input(|input| input.pointer.any_down());
         self.history.record(before, &self.diagram, dragging);

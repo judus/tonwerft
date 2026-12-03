@@ -8,6 +8,7 @@ use crate::presentation::{
 };
 
 use super::{
+    effect_panel::ModuleMeters,
     model::{Diagram, ModuleKind, Selection},
     module_controls,
     panel_layout::PanelLayout,
@@ -20,7 +21,13 @@ const SCALE: f32 = PanelSlots::CONTROL_SCALE;
 const TEXT_INSET: f32 = PanelSlots::INSET;
 const DRAG_HANDLE_SPACE: f32 = TEXT_INSET;
 
-pub(super) fn show(ui: &mut egui::Ui, diagram: &mut Diagram, finish: Finish, editing: bool) {
+#[derive(Clone, Copy)]
+pub(super) struct PanelMode<'a> {
+    pub(super) editing: bool,
+    pub(super) meters: ModuleMeters<'a>,
+}
+
+pub(super) fn show(ui: &mut egui::Ui, diagram: &mut Diagram, finish: Finish, mode: PanelMode<'_>) {
     let generated;
     let layout = if let Some(layout) = &diagram.panel {
         layout
@@ -38,7 +45,7 @@ pub(super) fn show(ui: &mut egui::Ui, diagram: &mut Diagram, finish: Finish, edi
     let device = finish.device();
     let (panel, painter) = ui.allocate_painter(egui::vec2(width, faceplate.height), Sense::hover());
     painter.rect_filled(panel.rect, 0, rack_panel::instrument_tray(finish));
-    faceplate.show_sections(ui, diagram, &painter, panel.rect.min, device, editing);
+    faceplate.show_sections(ui, diagram, &painter, panel.rect.min, device, mode);
 }
 
 struct Faceplate {
@@ -114,7 +121,7 @@ impl Faceplate {
         painter: &egui::Painter,
         origin: Pos2,
         device: &DeviceTheme,
-        editing: bool,
+        mode: PanelMode<'_>,
     ) {
         let offset = origin.to_vec2();
         let instrument_theme = device.tinted(diagram.appearance.color);
@@ -154,7 +161,7 @@ impl Faceplate {
                     DRAG_HANDLE_SPACE,
                     PanelBody::SplitAtKnobs,
                 );
-                if editing {
+                if mode.editing {
                     let heading = slots.header();
                     let label = diagram.node(control.module).label();
                     let response = ui
@@ -186,10 +193,10 @@ impl Faceplate {
                     slots,
                     device: &module_theme,
                 };
-                module_controls::show(ui, &surface, diagram, control.module, false);
+                module_controls::show(ui, &surface, diagram, control.module, false, mode.meters);
             }
         }
-        if editing && ui.is_enabled() {
+        if mode.editing && ui.is_enabled() {
             self.finish_drag(ui, diagram, painter, offset, device);
         }
     }
@@ -402,7 +409,13 @@ mod tests {
                     &painter,
                     Pos2::ZERO,
                     Finish::default().device(),
-                    false,
+                    super::PanelMode {
+                        editing: false,
+                        meters: super::ModuleMeters {
+                            device: 0,
+                            snapshot: &crate::playback::rack::mix::Meters::default(),
+                        },
+                    },
                 );
             },
         );
@@ -602,7 +615,13 @@ mod tests {
                         &painter,
                         Pos2::ZERO,
                         Finish::default().device(),
-                        false,
+                        super::PanelMode {
+                            editing: false,
+                            meters: super::ModuleMeters {
+                                device: 0,
+                                snapshot: &crate::playback::rack::mix::Meters::default(),
+                            },
+                        },
                     );
                 },
             );
@@ -661,7 +680,13 @@ mod tests {
                         &painter,
                         Pos2::ZERO,
                         Finish::default().device(),
-                        false,
+                        super::PanelMode {
+                            editing: false,
+                            meters: super::ModuleMeters {
+                                device: 0,
+                                snapshot: &crate::playback::rack::mix::Meters::default(),
+                            },
+                        },
                     );
                 },
             );
@@ -762,7 +787,13 @@ mod tests {
                         &painter,
                         Pos2::ZERO,
                         Finish::default().device(),
-                        true,
+                        super::PanelMode {
+                            editing: true,
+                            meters: super::ModuleMeters {
+                                device: 0,
+                                snapshot: &crate::playback::rack::mix::Meters::default(),
+                            },
+                        },
                     );
                 },
             );

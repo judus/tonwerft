@@ -7,6 +7,7 @@ mod parameters;
 #[cfg(feature = "desktop")]
 pub(crate) mod patch;
 mod prepare;
+use crate::effects::{Kind as EffectKind, Settings as EffectSettings};
 use crate::playback::{KeyboardLayout, VoiceCount};
 use crate::voice_graph::{MONO_INPUTS, SWITCH_OUTPUTS};
 pub(crate) use parameters::*;
@@ -54,6 +55,8 @@ pub(crate) enum ModuleKind {
     Master = 18,
     Delay = 19,
     Reverb = 20,
+    Chorus = 21,
+    Compressor = 22,
 }
 
 struct Ports {
@@ -87,7 +90,7 @@ pub(crate) enum ModuleSettings {
     MonoMixer([f32; MONO_INPUTS]),
     Mixer,
     Effects,
-    StereoEffect(crate::effects::Settings),
+    StereoEffect(EffectSettings),
     Master,
 }
 
@@ -112,18 +115,24 @@ impl ModuleSettings {
             Self::MonoMixer(_) => ModuleKind::MonoMixer,
             Self::Mixer => ModuleKind::Mixer,
             Self::Effects => ModuleKind::Effects,
-            Self::StereoEffect(settings) => match settings.kind {
-                crate::effects::Kind::Delay => ModuleKind::Delay,
-                crate::effects::Kind::Reverb => ModuleKind::Reverb,
-            },
+            Self::StereoEffect(settings) => ModuleKind::for_effect(settings.kind),
             Self::Master => ModuleKind::Master,
         }
     }
 }
 
 impl ModuleKind {
+    pub(crate) const fn for_effect(kind: EffectKind) -> Self {
+        match kind {
+            EffectKind::Delay => Self::Delay,
+            EffectKind::Reverb => Self::Reverb,
+            EffectKind::Chorus => Self::Chorus,
+            EffectKind::Compressor => Self::Compressor,
+        }
+    }
+
     #[cfg(feature = "desktop")]
-    pub(crate) const ALL: [Self; 20] = [
+    pub(crate) const ALL: [Self; 22] = [
         Self::Keyboard,
         Self::Sequencer,
         Self::Mapping,
@@ -143,6 +152,8 @@ impl ModuleKind {
         Self::Mixer,
         Self::Delay,
         Self::Reverb,
+        Self::Chorus,
+        Self::Compressor,
         Self::Master,
     ];
 
@@ -226,7 +237,9 @@ impl ModuleKind {
             Self::MonoMixer => device_specs::MONO_MIXER,
             Self::Mixer => device_specs::MIXER,
             Self::Effects => device_specs::EFFECTS,
-            Self::Delay | Self::Reverb => device_specs::STEREO_EFFECT,
+            Self::Delay | Self::Reverb | Self::Chorus | Self::Compressor => {
+                device_specs::STEREO_EFFECT
+            }
             Self::Master => device_specs::MASTER,
         }
     }
@@ -257,12 +270,12 @@ impl ModuleKind {
             Self::MonoMixer => ModuleSettings::MonoMixer([DEFAULT_MIXER_GAIN; MONO_INPUTS]),
             Self::Mixer => ModuleSettings::Mixer,
             Self::Effects => ModuleSettings::Effects,
-            Self::Delay => ModuleSettings::StereoEffect(crate::effects::Settings::new(
-                crate::effects::Kind::Delay,
-            )),
-            Self::Reverb => ModuleSettings::StereoEffect(crate::effects::Settings::new(
-                crate::effects::Kind::Reverb,
-            )),
+            Self::Delay => ModuleSettings::StereoEffect(EffectSettings::new(EffectKind::Delay)),
+            Self::Reverb => ModuleSettings::StereoEffect(EffectSettings::new(EffectKind::Reverb)),
+            Self::Chorus => ModuleSettings::StereoEffect(EffectSettings::new(EffectKind::Chorus)),
+            Self::Compressor => {
+                ModuleSettings::StereoEffect(EffectSettings::new(EffectKind::Compressor))
+            }
             Self::Master => ModuleSettings::Master,
         }
     }

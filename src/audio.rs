@@ -477,7 +477,7 @@ fn build<T: SizedSample + FromSample<f64>>(
                     published.fetch_max(peak.to_bits(), Ordering::Relaxed);
                 }
             }
-            for (published, peak) in state.return_peaks.iter().zip(rack.publish_channel_peaks()) {
+            for (published, peak) in state.return_peaks.iter().zip(rack.publish_meters()) {
                 published.fetch_max(peak.to_bits(), Ordering::Relaxed);
             }
             let step = rack.playhead().map_or(STOPPED, |(id, step)| {

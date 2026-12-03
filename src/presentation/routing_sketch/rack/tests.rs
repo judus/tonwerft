@@ -665,24 +665,30 @@ fn rack_rails_reach_the_viewport_and_use_the_faceplate_gap() -> anyhow::Result<(
 fn rack_effects_pair_when_wide_and_stack_when_narrow() -> anyhow::Result<()> {
     use crate::effects::Kind;
 
-    let mut rack = Rack::default();
-    rack.session.remove(0);
-    for kind in [Kind::Delay, Kind::Reverb] {
-        rack.session.add_effect(kind, None);
-    }
-    let context = egui::Context::default();
-    let (wide, _) = render_at_width(&mut rack, &context, vec![], None, 1000.0);
-    let delay = header_bar(&wide, "STEREO DELAY")?.rect;
-    let reverb = header_bar(&wide, "STEREO REVERB")?.rect;
-    assert!((delay.top() - reverb.top()).abs() < 0.1);
-    assert!(delay.right() < reverb.left());
-    assert!((delay.width() - reverb.width()).abs() < 0.1);
+    for [first, second] in [
+        [Kind::Delay, Kind::Reverb],
+        [Kind::Chorus, Kind::Compressor],
+    ] {
+        let mut rack = Rack::default();
+        rack.session.remove(0);
+        for kind in [first, second] {
+            rack.session.add_effect(kind, None);
+        }
+        let title = |kind| super::super::effect_panel::title(kind).to_uppercase();
+        let context = egui::Context::default();
+        let (wide, _) = render_at_width(&mut rack, &context, vec![], None, 1000.0);
+        let left = header_bar(&wide, &title(first))?.rect;
+        let right = header_bar(&wide, &title(second))?.rect;
+        assert!((left.top() - right.top()).abs() < 0.1);
+        assert!(left.right() < right.left());
+        assert!((left.width() - right.width()).abs() < 0.1);
 
-    let (narrow, _) = render_at_width(&mut rack, &context, vec![], None, 600.0);
-    let delay = header_bar(&narrow, "STEREO DELAY")?.rect;
-    let reverb = header_bar(&narrow, "STEREO REVERB")?.rect;
-    assert!(delay.bottom() < reverb.top());
-    assert!((delay.left() - reverb.left()).abs() < 0.1);
+        let (narrow, _) = render_at_width(&mut rack, &context, vec![], None, 600.0);
+        let top = header_bar(&narrow, &title(first))?.rect;
+        let bottom = header_bar(&narrow, &title(second))?.rect;
+        assert!(top.bottom() < bottom.top());
+        assert!((top.left() - bottom.left()).abs() < 0.1);
+    }
     Ok(())
 }
 
@@ -691,41 +697,46 @@ fn loading_a_rack_recalls_effect_controls_power_and_routing_after_reordering() -
 {
     use crate::{effects::Kind, playback::rack::effects::Target};
 
-    let mut rack = Rack::default();
-    let original = rack.session.devices[0].id;
-    rack.session.add_example("Bass", super::examples::starter());
-    rack.session
-        .add_effect(Kind::Delay, Some(Target::Channel(original)));
-    rack.session.add_effect(Kind::Reverb, Some(Target::Master));
-    rack.session.effects[0].settings.knobs[2] = 0.63;
-    rack.session.effects[1].powered = false;
-    assert!(rack.session.move_device(original, 2));
+    for [channel_effect, master_effect] in [
+        [Kind::Delay, Kind::Reverb],
+        [Kind::Chorus, Kind::Compressor],
+    ] {
+        let mut rack = Rack::default();
+        let original = rack.session.devices[0].id;
+        rack.session.add_example("Bass", super::examples::starter());
+        rack.session
+            .add_effect(channel_effect, Some(Target::Channel(original)));
+        rack.session.add_effect(master_effect, Some(Target::Master));
+        rack.session.effects[0].settings.knobs[2] = 0.63;
+        rack.session.effects[1].powered = false;
+        assert!(rack.session.move_device(original, 2));
 
-    let dir = tempfile::tempdir()?;
-    let file = dir.path().join("Effects.twf");
-    super::rack_file::save(&rack.session, &file)?;
-    let mut restored = Rack::default();
-    super::rack_file::open(&mut restored.session, &file)?;
-    let second = restored.session.devices[1].id;
-    assert_ne!(second, original);
-    assert_eq!(
-        restored.session.effects[0].target,
-        Some(Target::Channel(second))
-    );
-    assert_eq!(
-        restored.session.effects[0].settings,
-        rack.session.effects[0].settings
-    );
-    assert!(restored.session.effects[0].powered);
-    assert_eq!(restored.session.effects[1].target, Some(Target::Master));
-    assert!(!restored.session.effects[1].powered);
-    let frame = restored.audio_frame();
-    assert_eq!(frame.inserts.len(), 2);
-    assert_eq!(frame.inserts[0].target, Target::Channel(second));
-    assert_eq!(frame.inserts[1].target, Target::Master);
-    restored.session.remove(1);
-    assert_eq!(restored.session.effects[0].target, None);
-    assert_eq!(restored.audio_frame().inserts.len(), 1);
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("Effects.twf");
+        super::rack_file::save(&rack.session, &file)?;
+        let mut restored = Rack::default();
+        super::rack_file::open(&mut restored.session, &file)?;
+        let second = restored.session.devices[1].id;
+        assert_ne!(second, original);
+        assert_eq!(
+            restored.session.effects[0].target,
+            Some(Target::Channel(second))
+        );
+        assert_eq!(
+            restored.session.effects[0].settings,
+            rack.session.effects[0].settings
+        );
+        assert!(restored.session.effects[0].powered);
+        assert_eq!(restored.session.effects[1].target, Some(Target::Master));
+        assert!(!restored.session.effects[1].powered);
+        let frame = restored.audio_frame();
+        assert_eq!(frame.inserts.len(), 2);
+        assert_eq!(frame.inserts[0].target, Target::Channel(second));
+        assert_eq!(frame.inserts[1].target, Target::Master);
+        restored.session.remove(1);
+        assert_eq!(restored.session.effects[0].target, None);
+        assert_eq!(restored.audio_frame().inserts.len(), 1);
+    }
     Ok(())
 }
 

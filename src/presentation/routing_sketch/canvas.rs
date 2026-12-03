@@ -1,6 +1,7 @@
 use super::{
     canvas_geometry::{CableEnd, CanvasGeometry, CanvasOptions, snap_node},
     connections::{Connections, Socket},
+    effect_panel::ModuleMeters,
     model::{Connection, Diagram, EditTarget, ModuleKind, NodeView, Selection, SocketId},
     module_controls,
 };
@@ -92,7 +93,12 @@ impl Canvas {
         self.center + (screen - rect.center() - self.pan) / self.zoom
     }
 
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, diagram: &mut Diagram) {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        diagram: &mut Diagram,
+        meters: ModuleMeters<'_>,
+    ) {
         let (background, painter) =
             ui.allocate_painter(ui.available_size().max(Vec2::ZERO), Sense::click_and_drag());
         let rect = background.rect;
@@ -124,7 +130,7 @@ impl Canvas {
         self.node_order
             .sort_by_key(|index| diagram.selected_nodes().contains(index));
         self.paint_grid(&painter, rect);
-        self.show_cards(&mut canvas_ui, &painter, rect, diagram, placing);
+        self.show_cards(&mut canvas_ui, &painter, rect, diagram, placing, meters);
         if placing {
             self.place_module(ui, &background, &painter, diagram);
         } else {
@@ -516,6 +522,7 @@ impl Canvas {
         viewport: Rect,
         diagram: &mut Diagram,
         placing: bool,
+        meters: ModuleMeters<'_>,
     ) {
         let mut sockets = vec![Vec::new(); diagram.node_views.len()];
         for id in diagram.socket_ids() {
@@ -574,7 +581,7 @@ impl Canvas {
                     slots,
                     device,
                 };
-                module_controls::show(ui, &surface, diagram, index, true);
+                module_controls::show(ui, &surface, diagram, index, true, meters);
             }
             painter.extend(std::mem::take(&mut leads[index]));
             self.connections.show_sockets(
@@ -854,7 +861,14 @@ mod tests {
             },
             |ui| {
                 viewport = ui.available_rect_before_wrap();
-                canvas.show(ui, diagram);
+                canvas.show(
+                    ui,
+                    diagram,
+                    super::ModuleMeters {
+                        device: 0,
+                        snapshot: &crate::playback::rack::mix::Meters::default(),
+                    },
+                );
             },
         );
         output.textures_delta.clear();
